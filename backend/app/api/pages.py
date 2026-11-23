@@ -1,23 +1,36 @@
-"""Server-rendered pages that live outside the Telegram app: the shareable CV and the bot webhook."""
+"""Server-rendered pages that live outside the Telegram app: the shareable CV, the bot webhook, and what search engines
+read first (robots.txt, sitemap.xml)."""
 import hmac
 import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Header, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy import update as sql_update
 
 from ..core.config import settings
 from ..models import User
-from ..services import bot_commands, bots, telegram_bot, web_login
+from ..services import bot_commands, bots, seo, telegram_bot, web_login
 from ..services.cv import build_cv, public_view
 from .deps import Session
 
 log = logging.getLogger("careerflow")
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent.parent / "templates")
+
+
+@router.get("/robots.txt", response_class=PlainTextResponse)
+async def robots_txt() -> PlainTextResponse:
+    return PlainTextResponse(seo.robots(), headers={"Cache-Control": "public, max-age=3600"})
+
+
+@router.get("/sitemap.xml")
+async def sitemap_xml(session: Session) -> Response:
+    """Every public page a search engine should know: the lists, live vacancies, approved companies, joined universities."""
+    return Response(await seo.sitemap(session), media_type="application/xml",
+                    headers={"Cache-Control": "public, max-age=3600"})
 
 
 @router.get("/cv/{slug}", response_class=HTMLResponse)

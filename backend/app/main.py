@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -16,7 +16,7 @@ from .core.config import settings
 from .core.db import Base, SessionLocal, engine
 from .core.upgrades import upgrade
 from .seed import seed
-from .services import ai_review, reminders
+from .services import ai_review, reminders, seo
 from .core.brand import BRAND
 
 logging.basicConfig(level=logging.INFO)
@@ -119,10 +119,17 @@ if (static / "index.html").exists():
     app.mount("/assets", StaticFiles(directory=static / "assets"), name="assets")
 
     @app.get("/{path:path}", include_in_schema=False)
-    async def spa(path: str) -> FileResponse:
+    async def spa(path: str) -> Response:
         if path.startswith("api/"):            # a mistyped API call gets a JSON 404, not the app page
             raise HTTPException(404, "Bunday API manzili yo'q")
         file = (static / path).resolve()
         if path and file.is_file() and file.is_relative_to(static.resolve()):
             return FileResponse(file)
-        return FileResponse(static / "index.html", headers={"Cache-Control": "no-cache"})
+        # the page's own title, description, canonical address and structured data for search engines and link previews
+        try:
+            async with SessionLocal() as session:
+                page = seo.render((static / "index.html").read_text(encoding="utf-8"), await seo.head_for(session, path))
+            return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+        except Exception:
+            logging.getLogger("careerflow").exception("SEO head for /%s failed; serving the plain page", path)
+            return FileResponse(static / "index.html", headers={"Cache-Control": "no-cache"})
