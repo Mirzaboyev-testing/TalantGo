@@ -162,9 +162,15 @@ export interface PublicCompany {
   id: number; name: string; industry: string; city: string; size: string; website: string; description: string;
   open_jobs: number; verified: boolean; logo_url?: string | null;
 }
+export interface AdminCompanyPerson {
+  id: number; full_name: string; job_title: string; phone: string; email: string | null; username: string | null;
+  has_telegram: boolean; is_blocked: boolean; last_seen_at: string | null; created_at: string;
+}
 export interface AdminCompany extends Company {
   documents: CompanyDocument[];
-  contact: { full_name: string; job_title: string; phone: string; email: string | null; username: string | null } | null;
+  contact: AdminCompanyPerson | null;          // the person who signed the company up
+  people: AdminCompanyPerson[];                // every HR account of the company
+  jobs_total: number; jobs_live: number;
 }
 export interface PublicStats { jobs: number; companies: number; students: number; universities: number }
 
@@ -328,6 +334,11 @@ export interface AdminUser {
   verification: Verification;
   last_seen_at: string | null; created_at: string;
   account_type: AccountType; email: string | null; has_telegram: boolean;
+  // who the person is (2026-12-01): contacts, study place, fields; the full card is screens/admin/peopleApi.ts
+  phone: string; phone_verified: boolean; faculty: string; course: number | null; city: string;
+  job_fields: string[]; work_industries: string[]; open_to_work: boolean; job_title: string;
+  staff_position: string; staff_status: string; university_name: string | null; company_name: string | null;
+  staff_university_name: string | null;
 }
 export interface AdminSubmission {
   id: number; status: Status; round: number; points_awarded: number; proof_url: string; note: string;
@@ -855,7 +866,7 @@ export const api = {
     reviewJob: (id: number, approve: boolean, note: string) => request<Job>("POST", `/admin/jobs/${id}/review`, { approve, note }, true),
     staff: () => request<StaffRequest[]>("GET", "/admin/staff", undefined, true),
     reviewStaff: (id: number, approve: boolean) => request<unknown>("POST", `/admin/staff/${id}/review`, { approve, note: "" }, true),
-    universities: () => request<(University & { is_active: boolean; students: number })[]>("GET", "/admin/universities", undefined, true),
+    universities: () => request<(University & { is_active: boolean; students: number; region: string; staff: number; staff_waiting: number })[]>("GET", "/admin/universities", undefined, true),
     addUniversity: (u: { name: string; short_name: string; city: string }) => request<University>("POST", "/admin/universities", u, true),
     editUniversity: (id: number, changes: Partial<University & { is_active: boolean }>) => request<University>("PATCH", `/admin/universities/${id}`, changes, true),
     site: {

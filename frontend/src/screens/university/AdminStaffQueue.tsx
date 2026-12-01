@@ -5,9 +5,9 @@ import { openLink } from "../../tg";
 import { ErrorText, message, toast } from "../../ui";
 import { uapi, type StaffRow } from "./uapi";
 
-const POS: Record<string, string> = { career_head: "Karyera markazi rahbari", career_staff: "Karyera markazi xodimi",
+export const POS: Record<string, string> = { career_head: "Karyera markazi rahbari", career_staff: "Karyera markazi xodimi",
   vice_rector: "Prorektor", dean_deputy: "Dekan o'rinbosari" };
-const COOP: Record<string, string> = { invite_students: "Talabalarni taklif qilish", verify_students: "Talabalikni tasdiqlash",
+export const COOP: Record<string, string> = { invite_students: "Talabalarni taklif qilish", verify_students: "Talabalikni tasdiqlash",
   ambassadors: "Ambassadorlar", introduce_companies: "Korxonalarni tanishtirish", dual: "Dual ta'lim (PF-209)", venue: "Zal berish",
   job_fair: "Ish yarmarkasi", hackathon: "Hakaton", announce: "E'lon kanallari" };
 const STATES: [string, string][] = [["open", "Navbat"], ["approved", "Tasdiqlangan"], ["rejected", "Rad etilgan"]];

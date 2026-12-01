@@ -71,7 +71,8 @@ RULES: tuple[tuple[str, str, str], ...] = (
     ("GET", "/admin/verifications", "students"),   # student numbers
     ("GET", "/admin/companies", "companies"),      # documents and the HR person's contacts
     ("GET", "/admin/staff", "universities"),       # staff documents, phones and work e-mails
-    ("GET", "/admin/users", "users"),              # e-mails, phones, Telegram
+    ("GET", "/admin/universities/", "universities"),   # one university's card: its staff with their contacts
+    ("GET", "/admin/users", "users"),              # e-mails, phones, Telegram (the list and each person's card)
     ("GET", "/admin/submissions", "content"),      # students' work
     ("GET", "/admin/complaints", "complaints"),    # who reported whom and why
     ("GET", "/admin/groups", "groups"),            # group members and messages

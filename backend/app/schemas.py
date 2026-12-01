@@ -610,6 +610,30 @@ class AdminUserOut(ORM):
     verified_tasks: int = 0
     last_seen_at: datetime | None
     created_at: datetime
+    # who the person is, for the admin list (2026-12-01: the owner asked to see phones, faculty, group, field...)
+    phone: str = ""
+    phone_verified: bool = False
+    faculty: str = ""
+    course: int | None = None
+    city: str = ""
+    job_fields: list[str] = []
+    work_industries: list[str] = []
+    open_to_work: bool = False
+    job_title: str = ""                     # an employer's position
+    staff_position: str = ""
+    staff_status: str = ""
+    university_name: str | None = None      # the university picked from the catalogue (students)
+    company_name: str | None = None         # employers
+    staff_university_name: str | None = None   # university staff
+
+
+class AdminUserSearch(BaseModel):
+    """The admin's user search sent in the body, so a phone number typed into it never lands in a URL or a log."""
+    q: str = Field(default="", max_length=80)
+    role: Role | None = None
+    account_type: Literal["student", "employer", "university"] | None = None
+    blocked: bool | None = None
+    track_id: int | None = None
 
 
 class UserPatch(BaseModel):

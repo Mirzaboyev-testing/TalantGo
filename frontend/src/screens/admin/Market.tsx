@@ -3,6 +3,7 @@ import { absoluteUrl, api, APPLICATION_STATUS, JOB_KIND, loadCatalog, QUESTION_K
          type AdminCompany, type Catalog, type CompanyTestFull, type Job } from "../../api";
 import { openLink } from "../../tg";
 import { useCan } from "./AdminSite";
+import { CompanySheet, Phone, Telegram } from "./Details";
 import { ErrorText, message } from "../../ui";
 
 const when = (s: string) => new Date(s).toLocaleDateString("uz");
@@ -33,8 +34,12 @@ export function Companies() {
   useEffect(() => { loadCatalog().then(setCatalog, () => {}); }, []);
   const [rows, setRows] = useState<AdminCompany[] | null>(null);
   const [error, setError] = useState("");
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState<AdminCompany | null>(null);
   const load = useCallback(() => { setRows(null); api.admin.companies(status).then(setRows, (e) => setError(message(e))); }, [status]);
   useEffect(() => { load(); }, [load]);
+  // filtered here, in the browser (at most 300 rows): a phone number typed into the box never goes to a URL
+  const shown = rows && filterCompanies(rows, q);
 
   return (
     <div className="panel">
@@ -42,21 +47,25 @@ export function Companies() {
         <Tabs value={status} onChange={setStatus} items={[["pending", "Kutilmoqda"], ["approved", "Tasdiqlangan"], ["rejected", "Rad etilgan"], ["", "Hammasi"]]} />
         <button className="btn small ghost" onClick={() => openLink("https://module.stat.uz/egrpo/")}>STIR reyestri</button>
       </div>
+      <input value={q} placeholder="Korxona nomi, STIR, HR ismi, telefon yoki email" onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 8 }} />
       <p className="hint">STIR'ni davlat reyestrida (module.stat.uz/egrpo) va soliq holatini my.soliq.uz'da tekshiring. MLM va talabadan pul oladiganlarni rad eting.</p>
       <ErrorText error={error} />
-      {rows?.length === 0 && <div className="hint">Bo'sh</div>}
-      {rows && rows.length > 0 && (
+      {shown?.length === 0 && <div className="hint">{q.trim() ? "Hech narsa topilmadi" : "Bo'sh"}</div>}
+      {shown && shown.length > 0 && (
         <div className="table-scroll"><table className="data-table">
           <thead><tr><th>Kompaniya</th><th>Mas'ul shaxs</th><th>Hujjatlar</th><th>STIR</th><th>Turi</th><th>Soha</th><th>Xodimlar</th><th>Shahar</th><th>Holat</th><th>Sana</th><th /></tr></thead>
-          <tbody>{rows.map((c) => (
+          <tbody>{shown.map((c) => (
             <tr key={c.id}>
-              <td><b>{c.name}</b>{c.description && <div className="hint" style={{ maxWidth: 320 }}>{c.description.slice(0, 140)}</div>}
+              <td><button type="button" className="ad-name" onClick={() => setOpen(c)}>{c.name}</button>
+                <div><button type="button" className="btn small ghost" style={{ marginTop: 4 }} onClick={() => setOpen(c)}>Batafsil</button></div>
+                {c.description && <div className="hint" style={{ maxWidth: 320 }}>{c.description.slice(0, 140)}</div>}
                 {c.website && <div><a href={c.website} target="_blank" rel="noreferrer">{c.website}</a></div>}
                 {(c.telegram || c.email) && <div className="hint">{[c.telegram, c.email].filter(Boolean).join(" · ")}</div>}
                 {c.cooperation.length > 0 && <div className="hint">Hamkorlik: {c.cooperation.map((k) => catalog?.cooperation[k] ?? k).join(", ")}</div>}</td>
               <td>{c.contact ? <>
                 <b>{c.contact.full_name}</b><div className="hint">{c.contact.job_title}</div>
-                <div className="hint">{[c.contact.phone, c.contact.email, c.contact.username && `@${c.contact.username}`].filter(Boolean).join(" · ")}</div>
+                <div className="ad-contacts"><Phone phone={c.contact.phone} />{c.contact.email && <span className="hint">{c.contact.email}</span>}<Telegram username={c.contact.username} /></div>
+                {c.people.length > 1 && <div className="hint">yana {c.people.length - 1} ta HR xodim</div>}
                 {c.contact_role && <span className={`badge ${c.contact_role === "director" ? "peer_verified" : "pending"}`}>{catalog?.contact_roles[c.contact_role] ?? c.contact_role}</span>}
               </> : "—"}</td>
               <td style={{ minWidth: 150 }}>{c.documents.filter((d) => d.kind !== "logo").length === 0
@@ -79,8 +88,22 @@ export function Companies() {
           ))}</tbody>
         </table></div>
       )}
+      {open && <CompanySheet c={open} catalog={catalog} onClose={() => setOpen(null)} />}
     </div>
   );
+}
+
+/** Name, STIR, city, e-mail, any HR person's name, e-mail or phone (digits only, so spaces and dashes don't matter). */
+function filterCompanies(rows: AdminCompany[], q: string): AdminCompany[] {
+  const text = q.trim().toLowerCase();
+  if (!text) return rows;
+  const digits = text.replace(/\D/g, "");
+  return rows.filter((c) => {
+    const words = [c.name, c.stir ?? "", c.city, c.email, c.website, c.telegram,
+                   ...c.people.flatMap((p) => [p.full_name, p.email ?? "", p.username ?? "", p.job_title])];
+    if (words.some((w) => w.toLowerCase().includes(text))) return true;
+    return digits.length >= 3 && c.people.some((p) => p.phone.replace(/\D/g, "").includes(digits));
+  });
 }
 
 // --------------------------------------------------------------------------- jobs

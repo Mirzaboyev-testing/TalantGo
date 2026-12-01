@@ -144,3 +144,37 @@
 .perm-item { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; margin: 0; }
 .perm-item input { width: auto; margin: 0; }
 .chip.bad { background: #fdeeee; color: var(--bad); border-color: #f3c9c9; }
+
+/* who each person is, and their full card (Details.tsx, 2026-12-01). The card is a Sheet drawn into <body>, outside
+   .admin-site, so it uses the app's own colours. */
+.ad-name { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--text); cursor: pointer; text-align: left; }
+.ad-name:hover { color: var(--link); text-decoration: underline; }
+.ad-contacts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 3px 0; font-size: 13px; min-width: 0; }
+.ad-contacts > * { overflow-wrap: anywhere; }
+.ad-who { font-size: 13px; margin: 2px 0; }
+.ad-phone { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ad-phone a { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ad-copy { border: 1px solid var(--line, #e1ebe4); background: transparent; color: var(--hint); border-radius: 6px; padding: 2px 4px; cursor: pointer; display: inline-grid; place-items: center; }
+.ad-copy:hover { color: var(--text); }
+.ad-sheet { display: flex; flex-direction: column; gap: 4px; }
+.ad-head { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; }
+.ad-head b { font-size: 18px; overflow-wrap: anywhere; }
+.ad-close { width: auto; flex: none; }
+.ad-section { background: var(--bg); border: 1px solid var(--line, #e1ebe4); border-radius: 12px; padding: 12px 14px; }
+.ad-section h3 { margin: 0 0 8px; font-size: 13px; color: var(--hint); text-transform: uppercase; letter-spacing: .04em; }
+.ad-fields { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; margin: 0; font-size: 14px; }
+.ad-fields dt { color: var(--hint); }
+.ad-fields dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ad-person { padding: 8px 0; border-bottom: 1px solid var(--line, #e1ebe4); }
+.ad-person:last-child { border-bottom: 0; }
+.ad-person .ad-fields { margin-top: 6px; }
+@media (max-width: 520px) {
+  .ad-fields { grid-template-columns: 1fr; gap: 0; }
+  .ad-fields dt { font-size: 12px; margin-top: 6px; }
+}
+/* a phone: a one-word title ("Kompaniyalar", "Universitetlar") pushed «Chiqish» off the screen and widened every page */
+@media (max-width: 520px) {
+  .admin-top { gap: 8px; }
+  .admin-top h1 { flex: 1; min-width: 0; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .admin-top .who { display: none; }
+}

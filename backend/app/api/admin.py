@@ -17,7 +17,7 @@ from sqlalchemy.orm import aliased
 from ..core.config import settings
 from ..models import (APPLICATION_STATES, AdminAccount, AdminNotification, Complaint, CompanyTest, Announcement, Application, AuditLog, Challenge, ChallengeEntry, Company, Group,
                       GroupMember, GroupMessage, Job, PasswordRequest, Role, Status, Submission, Task, Track, University, User)
-from ..schemas import (AdminSubmissionOut, AdminTaskOut, AdminTrackOut, AdminUserOut, AnnouncementIn,
+from ..schemas import (AdminSubmissionOut, AdminTaskOut, AdminTrackOut, AdminUserOut, AdminUserSearch, AnnouncementIn,
                        AnnouncementOut, AuditOut, BotStatusOut, BotTokenIn, CompanyOut, PointsAdjustIn,
                        ReviewDecisionIn, ReviewOut, TaskIn, TaskPatch, TrackIn, TrackPatch, UniversityIn,
                        UniversityOut, UniversityPatch, UserPatch)
@@ -74,26 +74,98 @@ async def stats(_: AdminActor, session: Session) -> dict:
 
 # --------------------------------------------------------------------------- users
 
+def _user_out(u: User, verified: int) -> AdminUserOut:
+    return AdminUserOut.model_validate(u).model_copy(update={
+        "verified_tasks": verified, "has_telegram": u.telegram_id is not None,
+        "university_name": u.university_ref.name if u.university_ref else None,
+        "company_name": u.company.name if u.company else None,
+        "staff_university_name": u.staff_university.name if u.staff_university else None})
+
+
+async def _find_users(session: Session, body: AdminUserSearch) -> list[AdminUserOut]:
+    """Name, @username, e-mail, group, faculty, position, university or company name, or part of a phone number
+    (digits only, so "90 123-45-67" finds +998901234567)."""
+    verified = _verified_count().label("verified")
+    query = select(User, verified)
+    text = body.q.strip()
+    if text:
+        like = f"%{text}%"
+        unis = select(University.id).where(University.name.ilike(like) | University.short_name.ilike(like))
+        match = (User.full_name.ilike(like) | User.username.ilike(like) | User.group_name.ilike(like)
+                 | User.email.ilike(like) | User.faculty.ilike(like) | User.job_title.ilike(like)
+                 | User.staff_position.ilike(like) | User.university_id.in_(unis) | User.staff_university_id.in_(unis)
+                 | User.company_id.in_(select(Company.id).where(Company.name.ilike(like))))
+        digits = re.sub(r"\D", "", text)
+        if len(digits) >= 3:
+            match = match | func.regexp_replace(User.phone, r"\D", "", "g").contains(digits)
+        query = query.where(match)
+    if body.role:
+        query = query.where(User.role == body.role)
+    if body.account_type:
+        query = query.where(User.account_type == body.account_type)
+    if body.track_id:
+        query = query.where(User.track_id == body.track_id)
+    if body.blocked is not None:
+        query = query.where(User.is_blocked.is_(body.blocked))
+    rows = (await session.execute(query.order_by(User.created_at.desc()).limit(500))).all()
+    return [_user_out(u, n) for u, n in rows]
+
+
 @router.get("/users", response_model=list[AdminUserOut])
 async def users(_: AdminActor, session: Session,
                 q: str | None = Query(default=None, max_length=80),
                 role: Role | None = None, track_id: int | None = None,
-                blocked: bool | None = None) -> list[AdminUserOut]:
-    verified = _verified_count().label("verified")
-    query = select(User, verified)
-    if q:
-        like = f"%{q.strip()}%"
-        query = query.where(User.full_name.ilike(like) | User.username.ilike(like) | User.group_name.ilike(like)
-                            | User.email.ilike(like))
-    if role:
-        query = query.where(User.role == role)
-    if track_id:
-        query = query.where(User.track_id == track_id)
-    if blocked is not None:
-        query = query.where(User.is_blocked.is_(blocked))
-    rows = (await session.execute(query.order_by(User.created_at.desc()).limit(500))).all()
-    return [AdminUserOut.model_validate(u).model_copy(update={"verified_tasks": n, "has_telegram": u.telegram_id is not None})
-            for u, n in rows]
+                blocked: bool | None = None,
+                account_type: Literal["student", "employer", "university"] | None = None) -> list[AdminUserOut]:
+    return await _find_users(session, AdminUserSearch(q=q or "", role=role, track_id=track_id, blocked=blocked,
+                                                      account_type=account_type))
+
+
+@router.post("/users/search", response_model=list[AdminUserOut])
+async def search_users(body: AdminUserSearch, _: AdminActor, session: Session) -> list[AdminUserOut]:
+    """The same list with the search in the body: the admin site uses this one, so phone numbers stay out of URLs."""
+    return await _find_users(session, body)
+
+
+@router.get("/users/{user_id}")
+async def user_detail(user_id: int, actor: AdminActor, session: Session) -> dict:
+    """Everything stored about one person, for the admin's card: who they are, how to reach them, their study or
+    work place and what they did on the site. Student consent is not needed here (the owner's decision 2026-12-01);
+    the student number (HEMIS ID) shows only with the "students" permission, like the verification queue."""
+    from ..services import staff as staff_service
+    u = await session.get(User, user_id)
+    if u is None:
+        raise HTTPException(404, "Foydalanuvchi topilmadi")
+    verified = await session.scalar(select(func.count()).where(Submission.user_id == u.id, Submission.status.in_(VERIFIED)))
+    count = lambda model, *where: session.scalar(select(func.count()).select_from(model).where(*where))  # noqa: E731
+    inviter = await session.get(User, u.referred_by_id) if u.referred_by_id else None
+    uni = u.university_ref
+    company = u.company
+    out = {
+        **_user_out(u, verified or 0).model_dump(mode="json"),
+        "photo_url": u.photo_url, "headline": u.headline, "bio": u.bio,
+        "track_title": u.track.title if u.track else None,
+        "university_ref": {"id": uni.id, "name": uni.name, "short_name": uni.short_name, "city": uni.city} if uni else None,
+        "graduation_year": u.graduation_year, "gpa": u.gpa, "gpa_scale": u.gpa_scale,
+        "student_number": u.student_number if "students" in admin_access.effective(actor.account) else None,
+        "skills": u.skills, "languages": u.languages, "job_types": u.job_types, "goals": u.goals,
+        "github_url": u.github_url, "linkedin_url": u.linkedin_url,
+        "show_phone": u.show_phone, "show_telegram": u.show_telegram, "visible_to_employers": u.visible_to_employers,
+        "cv_public": u.cv_public, "cv_url": f"{settings.public_url.rstrip('/')}/cv/{u.cv_slug}" if u.cv_public else None,
+        "verified_by": u.verified_by, "verified_at": u.verified_at, "verification_note": u.verification_note,
+        "consent_at": u.consent_at, "language": u.language, "streak_count": u.streak_count,
+        "last_active_on": u.last_active_on, "tg_blocked": u.tg_blocked_at is not None,
+        "portfolio_n": u.portfolio_n,
+        "referred_by": {"id": inviter.id, "full_name": inviter.full_name} if inviter else None,
+        "invited": await count(User, User.referred_by_id == u.id),
+        "submissions": await count(Submission, Submission.user_id == u.id),
+        "applications": await count(Application, Application.user_id == u.id),
+        "company": {"id": company.id, "name": company.name, "status": company.status, "stir": company.stir,
+                    "industry": company.industry, "city": company.city, "website": company.website,
+                    "telegram": company.telegram, "email": company.email} if company else None,
+        "staff": await staff_service.row(session, u) if u.staff_status else None,
+    }
+    return out
 
 
 @router.post("/users/{user_id}/reset-password")
@@ -147,9 +219,11 @@ async def update_user(user_id: int, body: UserPatch, actor: AdminActor, session:
     audit(session, actor, "user.update", f"{user.full_name} (#{user.id})",
           ", ".join(f"{k}: {getattr(before[k], 'value', before[k])} → {getattr(v, 'value', v)}" for k, v in changes.items()))
     await session.commit()
+    if "company_id" in changes:
+        await session.refresh(user, ["company"])       # the card shows the new company's name
     verified = await session.scalar(select(func.count()).where(Submission.user_id == user.id,
                                                                Submission.status.in_(VERIFIED)))
-    return AdminUserOut.model_validate(user).model_copy(update={"has_telegram": user.telegram_id is not None}).model_copy(update={"verified_tasks": verified})
+    return _user_out(user, verified or 0)
 
 
 @router.post("/users/{user_id}/points")
@@ -684,17 +758,26 @@ async def companies(_: AdminActor, session: Session, status: str | None = None) 
     if status:
         query = query.where(Company.status == status)
     rows = list((await session.execute(query.order_by(Company.created_at.desc()).limit(300))).scalars())
-    people: dict[int, User] = {}
-    for u in (await session.execute(select(User).where(User.company_id.in_([c.id for c in rows]))
-                                    .order_by(User.id))).scalars():
-        people.setdefault(u.company_id, u)
+    ids = [c.id for c in rows]
+    people: dict[int, list[User]] = {}
+    for u in (await session.execute(select(User).where(User.company_id.in_(ids)).order_by(User.id))).scalars():
+        people.setdefault(u.company_id, []).append(u)
+    jobs = {cid: (total, live) for cid, total, live in (await session.execute(
+        select(Job.company_id, func.count(), func.count().filter(Job.status == "approved"))
+        .where(Job.company_id.in_(ids)).group_by(Job.company_id))).all()}
     out = []
     for c in rows:
-        person = people.get(c.id)
+        staff = people.get(c.id, [])
+        # the first person is the one who signed the company up; every HR account is listed with its contacts
+        person_out = lambda p: {"id": p.id, "full_name": p.full_name, "job_title": p.job_title, "phone": p.phone,  # noqa: E731
+                                "email": p.email, "username": p.username, "has_telegram": p.telegram_id is not None,
+                                "is_blocked": p.is_blocked, "last_seen_at": p.last_seen_at, "created_at": p.created_at}
+        total, live = jobs.get(c.id, (0, 0))
         out.append({**CompanyOut.model_validate(c).model_dump(mode="json"),
                     "documents": await company_documents(session, c),
-                    "contact": {"full_name": person.full_name, "job_title": person.job_title, "phone": person.phone,
-                                "email": person.email, "username": person.username} if person else None})
+                    "contact": person_out(staff[0]) if staff else None,
+                    "people": [person_out(p) for p in staff],
+                    "jobs_total": total, "jobs_live": live})
     return out
 
 
@@ -792,8 +875,37 @@ async def revoke_staff(user_id: int, body: StaffDecisionIn, actor: AdminActor, s
 async def admin_universities(_: AdminActor, session: Session) -> list[dict]:
     students = (select(func.count()).where(User.university_id == University.id, User.account_type == "student")
                 .correlate(University).scalar_subquery())
+    staff = {uid: (approved, waiting) for uid, approved, waiting in (await session.execute(
+        select(User.staff_university_id, func.count().filter(User.staff_status == "approved"),
+               func.count().filter(User.staff_status.in_(("pending", "needs_info"))))
+        .where(User.staff_university_id.isnot(None)).group_by(User.staff_university_id))).all()}
     rows = (await session.execute(select(University, students).order_by(University.name))).all()
-    return [{**UniversityOut.model_validate(u).model_dump(), "is_active": u.is_active, "students": n} for u, n in rows]
+    # counts only: the staff's names and contacts are in /universities/{id}, behind the "universities" permission
+    return [{**UniversityOut.model_validate(u).model_dump(), "is_active": u.is_active, "students": n,
+             "region": u.region, "staff": staff.get(u.id, (0, 0))[0], "staff_waiting": staff.get(u.id, (0, 0))[1]}
+            for u, n in rows]
+
+
+@router.get("/universities/{university_id}")
+async def university_detail(university_id: int, _: AdminActor, session: Session) -> dict:
+    """One university for the admin's card: its profile and contacts, the staff who signed up for it (phone, work
+    e-mail, position, document) and how many students it has, overall, verified and per faculty."""
+    from ..services import staff as staff_service
+    from .university import _profile
+    uni = await session.get(University, university_id)
+    if uni is None:
+        raise HTTPException(404, "Universitet topilmadi")
+    people = (await session.execute(select(User).where(User.staff_university_id == uni.id, User.staff_status != "")
+                                    .order_by(User.staff_submitted_at.desc().nulls_last(), User.created_at))).scalars().all()
+    of_uni = (User.university_id == uni.id, User.account_type == "student")
+    total, verified = (await session.execute(select(func.count(), func.count().filter(User.verification == "verified"))
+                                             .where(*of_uni))).one()
+    faculties = (await session.execute(select(User.faculty, func.count()).where(*of_uni).group_by(User.faculty)
+                                       .order_by(func.count().desc()))).all()
+    return {**await _profile(session, uni), "is_active": uni.is_active,
+            "staff": [await staff_service.row(session, u) for u in people],
+            "students": total, "students_verified": verified,
+            "by_faculty": [{"faculty": f or "—", "students": n} for f, n in faculties]}
 
 
 @router.post("/universities", response_model=UniversityOut, status_code=201)

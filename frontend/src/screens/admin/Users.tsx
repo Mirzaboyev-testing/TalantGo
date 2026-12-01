@@ -1,13 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type AdminTrack, type AdminUser } from "../../api";
+import { api, loadCatalog, type AdminTrack, type AdminUser, type Catalog } from "../../api";
+import { formatDateTime } from "../../i18n";
 import { ask } from "../../tg";
 import { ErrorText, message, toast } from "../../ui";
 import type { AdminCtx } from "./AdminSite";
+import { Phone, Telegram, UserSheet } from "./Details";
+import { POS } from "../university/AdminStaffQueue";
+import { peopleApi, type UserSearch } from "./peopleApi";
 
 // Telegram users are students or mentors; admins are separate website accounts ("Adminlar").
 type Level = "student" | "mentor";
 const LEVEL_LABEL: Record<Level, string> = { student: "Talaba", mentor: "Mentor" };
 const levelOf = (u: AdminUser): Level => (u.role === "student" ? "student" : "mentor");
+
+const STAFF_STATE: Record<string, string> = { pending: "tasdiq kutmoqda", needs_info: "ma'lumot so'ralgan", approved: "tasdiqlangan", rejected: "rad etilgan" };
+// filters: [id, label, search]
+const FILTERS: [string, string, UserSearch][] = [
+  ["", "Hammasi", {}], ["student", "Talabalar", { account_type: "student" }], ["employer", "Korxona xodimlari", { account_type: "employer" }],
+  ["university", "Universitet xodimlari", { account_type: "university" }], ["mentor", "Mentorlar", { role: "mentor" }],
+  ["blocked", "Bloklangan", { blocked: true }],
+];
 
 function ago(iso: string | null): string {
   if (!iso) return "hali kirmagan";
@@ -20,30 +32,33 @@ export default function Users({ ctx, onShowWork }: { ctx: AdminCtx; onShowWork: 
   const [role, setRole] = useState("");
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [tracks, setTracks] = useState<AdminTrack[]>([]);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
   const [error, setError] = useState("");
 
   const load = useCallback(() => {
-    const params: Record<string, string> = {};
-    if (q.trim()) params.q = q.trim();
-    if (role === "blocked") params.blocked = "true";
-    else if (role) params.role = role;
-    setUsers(null);
-    api.admin.users(params).then(setUsers, (e) => setError(message(e)));
+    // sent in the body (POST): a phone number typed into the search must not end up in a URL
+    const filter = FILTERS.find(([id]) => id === role)?.[2] ?? {};
+    setUsers(null); setError("");
+    peopleApi.search({ ...filter, q: q.trim() }).then(setUsers, (e) => setError(message(e)));
   }, [q, role]);
 
   useEffect(() => { load(); }, [role]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { api.admin.tracks().then(setTracks, () => {}); }, []);
+  useEffect(() => {
+    api.admin.tracks().then(setTracks, () => {});
+    loadCatalog().then(setCatalog, () => {});
+  }, []);
 
   const replace = (u: AdminUser) => setUsers((cur) => cur?.map((x) => (x.id === u.id ? u : x)) ?? null);
 
   return (
     <div>
       <form className="row" onSubmit={(e) => { e.preventDefault(); load(); }}>
-        <input className="grow" value={q} placeholder="Ism, @username, email yoki guruh" onChange={(e) => setQ(e.target.value)} />
+        <input className="grow" value={q} placeholder="Ism, telefon, email, guruh, fakultet, universitet yoki korxona" onChange={(e) => setQ(e.target.value)} />
         <button className="btn small" type="submit">Qidirish</button>
       </form>
       <div className="chips" style={{ margin: "8px 0" }}>
-        {[["", "Hammasi"], ["student", "Talabalar"], ["mentor", "Mentorlar"], ["blocked", "Bloklangan"]].map(([id, label]) => (
+        {FILTERS.map(([id, label]) => (
           <button key={id} className={`chip ${role === id ? "on" : ""}`} onClick={() => setRole(id)}>{label}</button>
         ))}
         <button className="chip" onClick={load}>Yangilash</button>
@@ -55,16 +70,19 @@ export default function Users({ ctx, onShowWork }: { ctx: AdminCtx; onShowWork: 
       <ErrorText error={error} />
       {!users && !error && <div className="hint">Yuklanmoqda…</div>}
       {users?.length === 0 && <div className="hint">Hech kim topilmadi</div>}
+      {users && users.length > 0 && <div className="hint" style={{ marginBottom: 6 }}>{users.length === 500 ? "Oxirgi 500 kishi ko'rsatildi: qidiruvdan foydalaning" : `${users.length} kishi`}</div>}
       {users?.map((u) => (
-        <UserCard key={u.id} user={u} ctx={ctx} track={tracks.find((t) => t.id === u.track_id)}
-                  onChanged={replace} onShowWork={() => onShowWork({ id: u.id, name: u.full_name })} />
+        <UserCard key={u.id} user={u} ctx={ctx} track={tracks.find((t) => t.id === u.track_id)} catalog={catalog}
+                  onChanged={replace} onOpen={() => setOpen(u.id)} onShowWork={() => onShowWork({ id: u.id, name: u.full_name })} />
       ))}
+      {open !== null && <UserSheet id={open} catalog={catalog} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
-function UserCard({ user, ctx, track, onChanged, onShowWork }: {
-  user: AdminUser; ctx: AdminCtx; track?: AdminTrack; onChanged: (u: AdminUser) => void; onShowWork: () => void;
+function UserCard({ user, ctx, track, catalog, onChanged, onOpen, onShowWork }: {
+  user: AdminUser; ctx: AdminCtx; track?: AdminTrack; catalog: Catalog | null; onChanged: (u: AdminUser) => void;
+  onOpen: () => void; onShowWork: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -97,16 +115,20 @@ function UserCard({ user, ctx, track, onChanged, onShowWork }: {
   return (
     <div className="card" style={user.is_blocked ? { opacity: 0.6 } : undefined}>
       <div className="row between">
-        <div className="grow">
-          <b>{user.full_name}</b>{user.is_blocked && <span className="badge rejected" style={{ marginLeft: 6 }}>bloklangan</span>}
+        <div className="grow" style={{ minWidth: 0 }}>
+          <button type="button" className="ad-name" onClick={onOpen}>{user.full_name}</button>
+          {user.account_type === "employer" && <span className="badge todo" style={{ marginLeft: 6 }}>korxona</span>}
+          {user.account_type === "university" && <span className="badge todo" style={{ marginLeft: 6 }}>universitet</span>}
+          {user.is_blocked && <span className="badge rejected" style={{ marginLeft: 6 }}>bloklangan</span>}
           {user.verification === "verified" && <span className="badge peer_verified" style={{ marginLeft: 6 }}>talabaligi tasdiqlangan</span>}
           {user.verification === "pending" && <span className="badge pending" style={{ marginLeft: 6 }}>tasdiq kutmoqda</span>}
-          <div className="hint">
-            {[user.account_type === "employer" ? "kompaniya" : user.account_type === "university" ? "universitet" : null,
-              user.username && `@${user.username}`, user.email, !user.has_telegram && "Telegram ulanmagan",
-              user.group_name, track?.title.split(":")[0]].filter(Boolean).join(" · ")}
+          <div className="ad-contacts">
+            <Phone phone={user.phone} verified={user.phone_verified} />
+            {user.email && <span className="hint">{user.email}</span>}
+            {user.username ? <Telegram username={user.username} /> : !user.has_telegram && <span className="hint">Telegram ulanmagan</span>}
           </div>
-          <div className="hint">{user.points} ball · {user.verified_tasks} tasdiqlangan ish · {ago(user.last_seen_at)}</div>
+          <Who user={user} track={track} catalog={catalog} />
+          <div className="hint">{user.points} ball · {user.verified_tasks} tasdiqlangan ish · ro'yxatdan o'tgan {formatDateTime(user.created_at, false)} · {ago(user.last_seen_at)}</div>
         </div>
         <select value={level} disabled={busy} style={{ width: "auto" }} onChange={(e) => void setLevel(e.target.value as Level)}>
           {levels.map((l) => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
@@ -123,6 +145,7 @@ function UserCard({ user, ctx, track, onChanged, onShowWork }: {
             } catch (e) { setError(message(e)); } finally { setBusy(false); }
           }}>Talabalikni tasdiqlash</button>
         )}
+        <button className="btn small" onClick={onOpen}>Batafsil</button>
         <button className="btn small ghost" onClick={onShowWork}>Ishlari</button>
         {user.username && <a className="btn small ghost" href={`https://t.me/${user.username}`} target="_blank" rel="noreferrer">Yozish</a>}
         {user.email && (
@@ -157,4 +180,23 @@ function UserCard({ user, ctx, track, onChanged, onShowWork }: {
       <ErrorText error={error} />
     </div>
   );
+}
+
+/** Where the person studies or works and what they are after: the lines the owner reads first. */
+function Who({ user: u, track, catalog }: { user: AdminUser; track?: AdminTrack; catalog: Catalog | null }) {
+  const join = (xs: (string | null | false | undefined)[]) => xs.filter(Boolean).join(" · ");
+  if (u.account_type === "employer") {
+    return <div className="ad-who">{join([u.company_name ?? "korxona biriktirilmagan", u.job_title])}</div>;
+  }
+  if (u.account_type === "university") {
+    return <div className="ad-who">{join([u.staff_university_name, POS[u.staff_position] ?? u.staff_position, STAFF_STATE[u.staff_status] ?? u.staff_status])}</div>;
+  }
+  const fields = u.job_fields.map((f) => catalog?.job_fields[f] ?? f).join(", ");
+  return <>
+    <div className="ad-who">{join([u.university_name ?? u.university, u.faculty, !!u.course && (u.course === 7 ? "magistratura" : `${u.course}-kurs`),
+                                   u.group_name && `guruh ${u.group_name}`]) || <span className="hint">o'qish joyi kiritilmagan</span>}</div>
+    {(track || fields || u.city) && (
+      <div className="hint">{join([track && `Yo'nalish: ${track.title.split(":")[0]}`, fields && `Soha: ${fields}`, u.city, u.open_to_work && "ishga tayyor"])}</div>
+    )}
+  </>;
 }
