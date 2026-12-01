@@ -29,7 +29,9 @@ export function notificationText(n: AppNotification): string {
 
 type Tone = "green" | "blue" | "violet" | "amber" | "red";
 const KIND_ICON: [RegExp, IconName, Tone][] = [
-  [/^chat_/, "chat", "blue"],
+  [/^chat_|^dm_/, "chat", "blue"],                 // company and student messages (docs/16-hamjamiyat.md)
+  [/^follow_new/, "users", "violet"],
+  [/^follow_post/, "megaphone", "blue"],
   [/^post_|^comment_/, "chat", "blue"],
   [/^application_/, "inbox", "green"],
   [/^contact_/, "phone", "blue"],

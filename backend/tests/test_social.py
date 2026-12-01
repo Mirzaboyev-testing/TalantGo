@@ -162,9 +162,15 @@ async def test_messages_follow_skips_request_and_decline(client, make_user):
     assert (await client.get(f"{API}/me/dms", params={"box": "requests"}, headers=vali["headers"])).json() == []
     r = await client.post(f"{API}/me/dms/{tid2}/messages", json={"text": "Yana"}, headers=gani["headers"])
     assert r.status_code == 403 and "qabul qilmayapti" in r.json()["detail"]
+    # opened again from an old link it is a plain thread for Vali (no request banner), and answering reopens it
+    again = (await client.get(f"{API}/me/dms/{tid2}", headers=vali["headers"])).json()
+    assert again["thread"]["is_request"] is False and again["can_write"] is True
+    assert (await client.post(f"{API}/me/dms/{tid2}/messages", json={"text": "Mayli"}, headers=vali["headers"])).status_code == 201
+    assert (await client.post(f"{API}/me/dms/{tid2}/messages", json={"text": "Rahmat"}, headers=gani["headers"])).status_code == 201
     # a blocked person's thread disappears from the blocker's list and closes for both
     await client.post(f"{API}/people/{ali['id']}/block", headers=vali["headers"])
-    assert (await client.get(f"{API}/me/dms", headers=vali["headers"])).json() == []
+    assert (await client.post(f"{API}/me/dms/{tid}/accept", headers=vali["headers"])).status_code == 403
+    assert [x["other"]["full_name"] for x in (await client.get(f"{API}/me/dms", headers=vali["headers"])).json()] == ["Gani Rustamov"]
     assert (await client.post(f"{API}/me/dms/{tid}/messages", json={"text": "?"}, headers=ali["headers"])).status_code == 403
 
 
@@ -196,6 +202,19 @@ async def test_followers_hear_of_new_posts_and_feed_scope(client, make_user):
     feed = (await client.get(f"{API}/feed", params={"scope": "following"}, headers=sardor["headers"])).json()["items"]
     assert [p["id"] for p in feed] == [post_id]
     assert (await client.get(f"{API}/feed", params={"scope": "following"}, headers=gani["headers"])).json()["items"] == []
+
+
+async def test_new_conversation_limit_counts_first_messages(client, make_user, monkeypatch):
+    from app.api import dm as dm_api
+    monkeypatch.setattr(dm_api, "NEW_A_DAY", 1)
+    ali, vali, gani = (await student(client, make_user, "Ali Karimov"), await student(client, make_user, "Vali Saidov"),
+                       await student(client, make_user, "Gani Rustamov"))
+    t1 = (await client.post(f"{API}/me/dms", json={"user_id": vali["id"]}, headers=ali["headers"])).json()["thread"]["id"]
+    t2 = (await client.post(f"{API}/me/dms", json={"user_id": gani["id"]}, headers=ali["headers"])).json()["thread"]["id"]
+    assert (await client.post(f"{API}/me/dms/{t1}/messages", json={"text": "Salom"}, headers=ali["headers"])).status_code == 201
+    assert (await client.post(f"{API}/me/dms/{t1}/messages", json={"text": "Yana"}, headers=ali["headers"])).status_code == 201
+    r = await client.post(f"{API}/me/dms/{t2}/messages", json={"text": "Salom"}, headers=ali["headers"])
+    assert r.status_code == 429 and "yangi suhbat" in r.json()["detail"]
 
 
 async def test_only_students_use_the_community(client, make_user):

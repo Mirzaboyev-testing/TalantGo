@@ -10,6 +10,7 @@ import { StatTile } from "./employer/kit";
 import { BRAND } from "../brand";
 import PostComposer from "./student/PostComposer";
 import CompetitionsHomeCard from "./student/competitions/HomeCard";
+import SuggestCard from "./student/social/SuggestCard";
 
 const go = (path: string) => (e?: React.MouseEvent) => { e?.preventDefault(); navigate(path); };
 export const missingLabel = (m: string) => tMaybe(`st.missing.${m}`) ?? tMaybe(`s.career.missing.${m}`) ?? m;
@@ -197,6 +198,8 @@ export default function StudentHome({ me }: { me: Me }) {
               ))}
             </div>
           )}
+
+          <SuggestCard meId={me.id} />
 
           <CompetitionsHomeCard />
 

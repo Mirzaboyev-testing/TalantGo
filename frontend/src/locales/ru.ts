@@ -9,6 +9,8 @@ import { account } from "./parts/account";
 import { feed } from "./parts/feed";
 import { competitions } from "./parts/competitions";
 import { competitionsOrg } from "./parts/competitions-org";
+import { social } from "./parts/social";
+import { dm } from "./parts/dm";
 
 // Russian. Machine-assisted: a native speaker should review before a public launch.
 export const ru: Record<MsgKey, string> = {
@@ -22,6 +24,8 @@ export const ru: Record<MsgKey, string> = {
   ...feed.ru,
   ...competitions.ru,
   ...competitionsOrg.ru,
+  ...social.ru,
+  ...dm.ru,
   "common.loading": "Загрузка…",
   "common.close": "Закрыть",
   "common.save": "Сохранить",

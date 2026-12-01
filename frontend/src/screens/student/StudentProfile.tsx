@@ -15,6 +15,7 @@ import ChangePassword from "../ChangePassword";
 import FacultyPicker from "./FacultyPicker";
 import { UserPosts } from "./Feed";
 import { ExperienceEditor, ItemEditor, TagInput } from "./PortfolioEditors";
+import { FollowCounts } from "./social/FollowList";
 import { FIELD_ICONS, fieldLabel, KIND_ICONS } from "./StudentSignup";
 
 // One LinkedIn-style page (2026-11-19, user decision): every section is on the page with its own pencil or «+»;
@@ -91,6 +92,7 @@ export default function StudentProfile({ me, onSaved }: { me: Me; onSaved: (m: M
                   {study && <span><Icon name="school" size={15} />{study}</span>}
                   {me.city && <span><Icon name="pin" size={15} />{tMaybe(`region.${me.city}`) ?? me.city}</span>}
                 </div>
+                <FollowCounts meId={me.id} name={me.full_name} />
               </div>
               <div className="st-pf-actions">
                 <button className="btn small" onClick={() => setIntro(true)}><Icon name="edit" size={16} />{t("st.pf2.edit")}</button>

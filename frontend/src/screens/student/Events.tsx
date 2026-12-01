@@ -65,7 +65,8 @@ export function EventCard({ e, onChanged }: { e: EventItem; onChanged: () => voi
   );
 }
 
-export default function Events() {
+/** Tadbirlar; `embedded` inside Hamjamiyat (2026-12-01): no page title, and the scopes are chips, not a second tab row. */
+export default function Events({ embedded = false }: { embedded?: boolean }) {
   useLang();
   const [scope, setScope] = useState<Scope>("upcoming");
   const [rows, setRows] = useState<EventItem[] | null>(null);
@@ -77,12 +78,13 @@ export default function Events() {
   const shown = (rows ?? []).filter((e) => !kind || e.kind === kind);
 
   return (
-    <div className="co-page st-page">
-      <PageHead title={t("st.ev.title")} sub={t("st.ev.sub")} />
-      <div className="row wrap" style={{ gap: 10, justifyContent: "space-between" }}>
-        <div className="co-tabs">
+    <div className={embedded ? "st-events-embedded" : "co-page st-page"}>
+      {!embedded && <PageHead title={t("st.ev.title")} sub={t("st.ev.sub")} />}
+      <div className="row wrap" style={{ gap: 10, justifyContent: "space-between", marginBottom: embedded ? 12 : undefined }}>
+        <div className={embedded ? "chips" : "co-tabs"}>
           {(["upcoming", "mine", "past"] as Scope[]).map((s) => (
-            <button key={s} className={scope === s ? "on" : ""} onClick={() => setScope(s)}>{t(`st.ev.scope.${s}`)}</button>
+            <button key={s} className={embedded ? `chip ${scope === s ? "on" : ""}` : scope === s ? "on" : ""}
+                    onClick={() => setScope(s)}>{t(`st.ev.scope.${s}`)}</button>
           ))}
         </div>
         {kinds.length > 1 && (

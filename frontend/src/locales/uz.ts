@@ -8,6 +8,8 @@ import { account } from "./parts/account";
 import { feed } from "./parts/feed";
 import { competitions } from "./parts/competitions";
 import { competitionsOrg } from "./parts/competitions-org";
+import { social } from "./parts/social";
+import { dm } from "./parts/dm";
 // Uzbek (Latin): the source language. Every key here must exist in ru.ts and en.ts.
 export const uz = {
   ...student.uz,
@@ -20,6 +22,8 @@ export const uz = {
   ...feed.uz,
   ...competitions.uz,
   ...competitionsOrg.uz,
+  ...social.uz,
+  ...dm.uz,
   "common.loading": "Yuklanmoqda…",
   "common.close": "Yopish",
   "common.save": "Saqlash",

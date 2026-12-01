@@ -5,6 +5,8 @@ import { useCallback, useRef, useState } from "react";
 import { api, type Me, type Post, type ReactionKind } from "../../api";
 import { t, useLang } from "../../i18n";
 import { Icon } from "../../icons";
+import { navigate } from "../../router";
+import { personPath } from "../../socialApi";
 import { ask, haptic } from "../../tg";
 import { Sheet, message, toast } from "../../ui";
 import PostComments from "./PostComments";
@@ -29,6 +31,9 @@ export default function PostCard({ post, me, onPatch, onReplace, onRemove, highl
   const reacting = useRef(false);
   const pending = post.id < 0;            // shown at once, not saved yet
   const a = post.author;
+  // a student author opens their page, only inside the student panel (companies and universities reuse this card)
+  const toPerson = a.kind === "student" && a.user_id && window.location.pathname.startsWith("/talaba") ? personPath(a.user_id) : null;
+  const openPerson = (e: React.MouseEvent) => { if (!toPerson || e.metaKey || e.ctrlKey) return; e.preventDefault(); navigate(toPerson); };
 
   async function react(kind: ReactionKind) {
     if (pending || reacting.current) return;
@@ -72,9 +77,10 @@ export default function PostCard({ post, me, onPatch, onReplace, onRemove, highl
         <div className="fd-notice"><Icon name="eye" size={16} /><span>{post.status === "hidden" ? t("fd.hidden_notice") : t("fd.removed_notice")}</span></div>
       )}
       <header className="fd-head">
-        <AuthorAvatar author={a} className="fd-avatar" />
+        {toPerson ? <a className="sc-author-link" href={toPerson} onClick={openPerson} aria-label={a.name}><AuthorAvatar author={a} className="fd-avatar" /></a>
+          : <AuthorAvatar author={a} className="fd-avatar" />}
         <div className="fd-who">
-          <div className="fd-name"><b>{a.name}</b>{a.verified && <Verified />}</div>
+          <div className="fd-name">{toPerson ? <a className="sc-author-name" href={toPerson} onClick={openPerson}><b>{a.name}</b></a> : <b>{a.name}</b>}{a.verified && <Verified />}</div>
           {a.subtitle && <div className="fd-sub">{a.subtitle}</div>}
           <div className="fd-meta">
             {pending ? <span>{t("fd.pending")}</span> : <TimeAgo iso={post.created_at} />}

@@ -9,6 +9,8 @@ import { account } from "./parts/account";
 import { feed } from "./parts/feed";
 import { competitions } from "./parts/competitions";
 import { competitionsOrg } from "./parts/competitions-org";
+import { social } from "./parts/social";
+import { dm } from "./parts/dm";
 
 // English. Machine-assisted: review before a public launch.
 export const en: Record<MsgKey, string> = {
@@ -22,6 +24,8 @@ export const en: Record<MsgKey, string> = {
   ...feed.en,
   ...competitions.en,
   ...competitionsOrg.en,
+  ...social.en,
+  ...dm.en,
   "common.loading": "Loading…",
   "common.close": "Close",
   "common.save": "Save",

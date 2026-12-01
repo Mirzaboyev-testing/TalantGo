@@ -45,8 +45,14 @@ class Ctx:
         self.blocked_by_me, self.blocked_me = blocked_by_me, blocked_me
 
     def is_request(self, t: DmThread) -> bool:
-        """A request in MY inbox: someone else started it, I have not accepted or answered, and I do not follow them."""
-        return t.started_by_id != self.me.id and not t.accepted and t.started_by_id not in self.following
+        """A request in MY inbox: someone else started it, I have not accepted, answered or declined it, and I do not
+        follow them. (A declined one opened again from an old link shows as a plain thread: answering reopens it.)"""
+        return (t.started_by_id != self.me.id and not t.accepted and not t.declined
+                and t.started_by_id not in self.following)
+
+    def declined_by_me(self, t: DmThread) -> bool:
+        return (t.started_by_id != self.me.id and t.declined and not t.accepted
+                and t.started_by_id not in self.following)
 
     def pending(self, t: DmThread) -> bool:
         """I started it and the other person has not accepted yet (following me counts as accepted)."""
@@ -105,9 +111,9 @@ async def _list(session, me: User, box: str) -> list[dict]:
         oid = _other_id(t, me.id)
         if oid in ctx.blocked_by_me:
             continue                                              # hidden from the person who blocked
-        request = ctx.is_request(t)
-        if request and t.declined:
+        if ctx.declined_by_me(t):
             continue                                              # I declined it
+        request = ctx.is_request(t)
         if (box == "requests") != request:
             continue
         keep.append(t)
@@ -175,8 +181,8 @@ async def open_dm(body: StartIn, user: CurrentUser, session: Session) -> dict:
     if t is None:
         if await sc.blocked_between(session, me.id, other.id):
             raise HTTPException(409, "Siz bu talabani bloklagansiz: avval blokdan chiqaring")
-        ratelimit.limit(f"dm-new:{me.id}", NEW_A_DAY, 24 * 3600,
-                        f"Bir kunda {NEW_A_DAY} tadan ortiq yangi suhbat ochib bo'lmaydi: ertaga davom eting")
+        # opening only shows the message box; the daily limit counts first messages (dm_send)
+        ratelimit.limit(f"dm-open:{me.id}", 200, 24 * 3600, "Bugun juda ko'p suhbat ochdingiz: ertaga davom eting")
         accepted = await sc.follows(session, other.id, me.id)
         # two clicks at once must not fail on the unique pair: insert if missing, then read
         await session.execute(pg_insert(DmThread).values(user_a_id=a, user_b_id=b, started_by_id=me.id, accepted=accepted)
@@ -208,6 +214,9 @@ async def dm_send(thread_id: int, body: MessageIn, user: CurrentUser, session: S
     other = await session.get(User, _other_id(t, me.id))
     if (why := await _why_not(session, ctx, t, other)) is not None:
         raise HTTPException(403, why)
+    if t.last_message_at is None and t.started_by_id == me.id:      # the first message of a new conversation
+        ratelimit.limit(f"dm-new:{me.id}", NEW_A_DAY, 24 * 3600,
+                        f"Bir kunda {NEW_A_DAY} tadan ortiq yangi suhbat boshlab bo'lmaydi: ertaga davom eting")
     was_request_for_other = t.started_by_id == me.id and not t.accepted and not await _accepted_by_follow(session, t)
     m = DmMessage(thread_id=t.id, sender_id=me.id, text=text)
     session.add(m)
@@ -232,6 +241,8 @@ async def dm_accept(thread_id: int, user: CurrentUser, session: Session) -> dict
     t = await _mine(session, me, thread_id)
     if t.started_by_id == me.id:
         raise HTTPException(409, "O'zingiz boshlagan suhbatni qabul qilib bo'lmaydi")
+    if await sc.blocked_between(session, me.id, _other_id(t, me.id)):
+        raise HTTPException(403, "Bu talaba bilan yozishib bo'lmaydi: blok bor")
     t.accepted, t.declined = True, False
     await session.commit()
     return await _view(session, me, t)

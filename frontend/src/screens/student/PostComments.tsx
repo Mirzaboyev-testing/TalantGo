@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type PostComment } from "../../api";
 import { t, useLang } from "../../i18n";
 import { Icon } from "../../icons";
+import { navigate } from "../../router";
+import { personPath } from "../../socialApi";
 import { ask } from "../../tg";
 import { ErrorText, autoGrow, message, sendsOnEnter, toast } from "../../ui";
 import { AuthorAvatar, ReportSheet, TimeAgo, Verified, linkify } from "./feedKit";
@@ -76,13 +78,21 @@ export default function PostComments({ postId, onCount }: { postId: number; onCo
     } catch (e) { toast(message(e), "error"); }
   }
 
-  const item = (c: PostComment, rootId: number, reply: boolean) => (
+  // a student author opens their page, only inside the student panel (companies and universities reuse the comments)
+  const personOf = (c: PostComment) => (c.author.kind === "student" && c.author.user_id && window.location.pathname.startsWith("/talaba")
+    ? personPath(c.author.user_id) : null);
+  const openPerson = (to: string) => (e: React.MouseEvent) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); navigate(to); };
+  const item = (c: PostComment, rootId: number, reply: boolean) => {
+    const to = personOf(c);
+    return (
     <div key={c.id} className={`fd-cm ${reply ? "reply" : ""}`}>
-      <AuthorAvatar author={c.author} className="fd-cm-avatar" />
+      {to ? <a className="sc-author-link" href={to} onClick={openPerson(to)} aria-label={c.author.name}><AuthorAvatar author={c.author} className="fd-cm-avatar" /></a>
+        : <AuthorAvatar author={c.author} className="fd-cm-avatar" />}
       <div className="fd-cm-body">
         <div className="fd-cm-bubble">
           <div className="fd-cm-head">
-            <b className="fd-cm-name">{c.author.name}</b>{c.author.verified && <Verified />}
+            {to ? <a className="sc-author-name" href={to} onClick={openPerson(to)}><b className="fd-cm-name">{c.author.name}</b></a>
+              : <b className="fd-cm-name">{c.author.name}</b>}{c.author.verified && <Verified />}
             <span className="fd-cm-time"><TimeAgo iso={c.created_at} /></span>
           </div>
           {c.author.subtitle && <div className="fd-cm-sub">{c.author.subtitle}</div>}
@@ -95,7 +105,8 @@ export default function PostComments({ postId, onCount }: { postId: number; onCo
         </div>
       </div>
     </div>
-  );
+    );
+  };
 
   return (
     <div className="fd-comments">

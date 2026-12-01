@@ -19,7 +19,7 @@ const PAGE = 20;
 const FEED_PATH = "/talaba/hamjamiyat";
 
 function scopesFor(me: Me): FeedScope[] {
-  if (me.account_type === "student") return ["all", "students", "university", "fields"];
+  if (me.account_type === "student") return ["all", "following", "students", "university", "fields"];
   if (me.account_type === "university") return ["all", "students", "university"];
   return ["all", "students"];
 }
@@ -158,7 +158,7 @@ export default function Feed({ me }: { me: Me }) {
         <div className="fd-scopes" role="group" aria-label={t("fd.title")}>
           {scopes.map((s) => (
             <button key={s} type="button" aria-pressed={scope === s} className={scope === s ? "on" : ""} onClick={() => setScope(s)}>
-              {t(`fd.scope.${s}` as MsgKey)}
+              {s === "following" ? t("sc.feed.following") : t(`fd.scope.${s}` as MsgKey)}
             </button>
           ))}
         </div>
@@ -173,9 +173,11 @@ export default function Feed({ me }: { me: Me }) {
         {items && items.length === 0 && (
           <div className="fd-empty">
             <span className="fd-empty-icon"><Icon name="megaphone" size={26} /></span>
-            <b>{t(`fd.empty.${scope}` as MsgKey)}</b>
-            <span className="hint">{t("fd.empty.hint")}</span>
-            <button type="button" className="btn small" onClick={() => startPost()}><Icon name="edit" size={16} />{t("fd.empty.cta")}</button>
+            <b>{scope === "following" ? t("sc.feed.following_empty") : t(`fd.empty.${scope}` as MsgKey)}</b>
+            <span className="hint">{scope === "following" ? t("sc.feed.following_hint") : t("fd.empty.hint")}</span>
+            {scope === "following"
+              ? <button type="button" className="btn small" onClick={() => navigate("/talaba/hamjamiyat/odamlar")}><Icon name="users" size={16} />{t("sc.list.find")}</button>
+              : <button type="button" className="btn small" onClick={() => startPost()}><Icon name="edit" size={16} />{t("fd.empty.cta")}</button>}
           </div>
         )}
         {shown.map((p) => card(p))}

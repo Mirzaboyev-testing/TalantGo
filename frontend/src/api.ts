@@ -1041,7 +1041,7 @@ export function loadCatalog(): Promise<Catalog> {
 
 // ---- posts feed ("Lenta", docs/12-talaba-postlar.md)
 export type PostKind = "experience" | "project" | "achievement" | "event" | "question" | "news";
-export type FeedScope = "all" | "students" | "university" | "fields";
+export type FeedScope = "all" | "students" | "university" | "fields" | "following";
 export type PostVisibility = "all" | "university";
 export type ReactionKind = "like" | "congrats";
 export type ReportReason = "spam" | "offensive" | "false" | "private" | "other";

@@ -25,6 +25,7 @@ export default function JobsScreen({ me, onOpenProfile, initialView = "jobs", vi
 }) {
   useLang();
   const [view, setView] = useState<JobsView>(initialView);
+  useEffect(() => setView(initialView), [initialView]);          // a link to another tab while this one is open
   const [saved, setSaved] = useState<Job[] | null>(null);
   const [kind, setKind] = useState<JobKind | "">("");
   const [mode, setMode] = useState<WorkMode | "">("");
@@ -77,19 +78,29 @@ export default function JobsScreen({ me, onOpenProfile, initialView = "jobs", vi
   useEffect(() => { void loadContacts(); }, [loadContacts]);
 
   const pending = contacts.filter((c) => c.status === "pending");
+  // Arizalarim is a tab of Vakansiyalar since 2026-12-01 (docs/16-hamjamiyat.md): the address follows the tab,
+  // so a reload or a notice link (/talaba/arizalar, /talaba/vakansiyalar/saqlangan) opens the same tab
+  const pickView = (v: JobsView) => {
+    setView(v);
+    if (window.location.pathname.startsWith("/talaba/vakansiyalar") || window.location.pathname.startsWith("/talaba/arizalar")) {
+      navigate(`/talaba/vakansiyalar${v === "saved" ? "/saqlangan" : v === "mine" ? "/arizalar" : ""}`, { replace: true });
+    }
+  };
   const notReady = me.verification === "none" || me.verification === "rejected";
 
   return (
     <div className="co-page st-page">
       <PageHead title={views.includes("jobs") ? t("jobs.title") : t("st.nav.applications")}
-                sub={views.includes("jobs") ? t("st.jobs.sub") : t("st.apps.sub")} />
+                sub={views.includes("jobs") && view !== "mine" ? t("st.jobs.sub") : t("st.apps.sub")} />
       <div className="co-tabs">
         {views.map((v) => (
-          <button key={v} className={view === v ? "on" : ""} onClick={() => setView(v)}>{t(`jobs.tab.${v}`)}</button>
+          <button key={v} className={view === v ? "on" : ""} onClick={() => pickView(v)}>
+            {t(`jobs.tab.${v}`)}{v === "mine" && pending.length > 0 && <span className="co-tab-n">{pending.length}</span>}
+          </button>
         ))}
       </div>
 
-      {!views.includes("jobs") && pending.map((c) => <ContactCard key={c.id} contact={c} onAnswered={loadContacts} />)}
+      {(view === "mine" || !views.includes("jobs")) && pending.map((c) => <ContactCard key={c.id} contact={c} onAnswered={loadContacts} />)}
 
       {notReady && views.includes("jobs") && (
         <div className="notice" style={{ marginBottom: 10 }}>
