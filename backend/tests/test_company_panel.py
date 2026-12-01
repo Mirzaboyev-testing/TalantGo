@@ -18,7 +18,8 @@ async def test_sign_up_keeps_role_documents_logo_and_cooperation(client, make_us
     logo = await upload_doc(client, h, "logo.png", PNG)
     body = await employer_body(client, h, contact_role="representative", authority_doc_id=letter, logo_file_id=logo,
                                ownership="foreign", cooperation=["internship", "hackathon", "internship"],
-                               wanted_track_ids=[1], show_as_partner=True)
+                               wanted_fields=["finance", "marketing", "finance"], wanted_other="Bank ishi",
+                               show_as_partner=True)
 
     # someone else's file, a spreadsheet as the document, a PDF as the logo: refused
     other = await make_user("Begona")
@@ -30,7 +31,9 @@ async def test_sign_up_keeps_role_documents_logo_and_cooperation(client, make_us
     me = (await client.post(f"{API}/me/company", json=body, headers=h)).json()
     c = me["company"]
     assert c["contact_role"] == "representative" and c["ownership"] == "foreign" and c["show_as_partner"]
-    assert c["cooperation"] == ["internship", "hackathon"] and c["wanted_track_ids"] == [1]
+    assert c["cooperation"] == ["internship", "hackathon"]
+    # job functions without repeats; own words add "other" by themselves
+    assert c["wanted_fields"] == ["finance", "marketing", "other"] and c["wanted_other"] == "Bank ishi"
     assert c["authority_doc_id"] == letter and c["logo_file_id"] == logo and c["submitted_at"]
     assert c["logo_url"].startswith(f"{API}/files/{logo}/")             # signed while the company waits
 

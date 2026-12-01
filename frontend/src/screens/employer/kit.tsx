@@ -1,10 +1,11 @@
 // Building blocks shared by the company panel screens: page header, stat tiles, a hand-made area chart,
 // pill tabs, a file drop box and empty states. Styles are the "co-" classes in styles.css.
 import { useRef, useState, type ReactNode } from "react";
-import { api, fileSize, type SubmittedFile } from "../../api";
+import { api, fileSize, type Catalog, type SubmittedFile } from "../../api";
 import { t, useLang } from "../../i18n";
 import { Icon, type IconName } from "../../icons";
 import { message } from "../../ui";
+import { fieldLabel } from "../student/StudentSignup";
 
 export function PageHead({ title, sub, actions, eyebrow }: { title: string; sub?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
   return (
@@ -186,6 +187,40 @@ export function FileDrop({ id, label, hint, accept, file, onFile, invalid, requi
 }
 
 /** The company's logo, or its first letter on a soft tile. */
+/** Which students the company wants (2026-11-30): the job functions students pick on their profile and jobs are
+ *  tagged with (catalog.job_fields, "Boshqa" last). «Boshqa» opens a box for the company's own words. */
+export function WantedFields({ catalog, fields, other, onChange, invalid }: {
+  catalog: Catalog | null; fields: string[]; other: string;
+  onChange: (fields: string[], other: string) => void; invalid?: boolean;
+}) {
+  useLang();
+  const keys = Object.keys(catalog?.job_fields ?? {});
+  const toggle = (k: string) => {
+    const on = fields.includes(k);
+    onChange(on ? fields.filter((x) => x !== k) : [...fields, k], k === "other" && on ? "" : other);
+  };
+  return (
+    <div className="co-block co-wanted">
+      <label style={{ marginTop: 0 }}>{t("co.su.tracks")} <span className="hint">· {t("co.su.optional")}</span></label>
+      <p className="hint co-wanted-hint">{t("co.su.tracks_hint")}</p>
+      <div className="chips" role="group" aria-label={t("co.su.tracks")}>
+        {keys.map((k) => (
+          <button key={k} type="button" aria-pressed={fields.includes(k)} className={`chip ${fields.includes(k) ? "on" : ""}`}
+                  onClick={() => toggle(k)}>{fieldLabel(k, catalog)}</button>
+        ))}
+      </div>
+      {fields.includes("other") && (
+        <div className="co-wanted-other">
+          <input id="e-wanted-other" className={invalid ? "invalid" : ""} value={other} maxLength={120} autoFocus
+                 placeholder={t("co.su.other_ph")} aria-label={t("co.su.other_label")} aria-invalid={invalid || undefined}
+                 onChange={(e) => onChange(fields, e.target.value)} />
+          {invalid && <div className="field-error">{t("co.su.other_err")}</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function CompanyMark({ name, url, size = 44 }: { name: string; url?: string | null; size?: number }) {
   return url
     ? <img className="co-mark" src={url} alt="" style={{ width: size, height: size }} />

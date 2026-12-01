@@ -205,6 +205,17 @@ STATEMENTS = [
     # an admin given a temporary password must replace it before using the admin site
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS show_telegram boolean NOT NULL DEFAULT false",
     "ALTER TABLE admin_accounts ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT false",
+    # the students a company wants: job functions plus its own words instead of five course tracks (2026-11-30);
+    # earlier choices move over once (the track ids are emptied, so a later run finds nothing to move)
+    "ALTER TABLE companies ADD COLUMN IF NOT EXISTS wanted_fields varchar(24)[] NOT NULL DEFAULT '{}'",
+    "ALTER TABLE companies ADD COLUMN IF NOT EXISTS wanted_other varchar(120) NOT NULL DEFAULT ''",
+    """UPDATE companies c SET wanted_track_ids = '{}', wanted_fields = (
+           SELECT COALESCE(array_agg(DISTINCT f ORDER BY f), '{}') FROM unnest(c.wanted_fields || ARRAY(
+               SELECT CASE t.slug WHEN 'data-analytics' THEN 'data' WHEN 'machine-learning' THEN 'data'
+                                  WHEN 'econometrics' THEN 'economics' WHEN 'finance' THEN 'finance'
+                                  WHEN 'backend' THEN 'software' END
+               FROM tracks t WHERE t.id = ANY(c.wanted_track_ids))::varchar(24)[]) AS f WHERE f IS NOT NULL)
+       WHERE cardinality(c.wanted_track_ids) > 0""",
 ]
 
 

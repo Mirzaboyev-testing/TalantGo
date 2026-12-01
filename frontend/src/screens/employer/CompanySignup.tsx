@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, loadCatalog, type Catalog, type Me, type SubmittedFile, type Track } from "../../api";
+import { api, loadCatalog, type Catalog, type Me, type SubmittedFile } from "../../api";
 import { Field, Req, useRequired, type Check } from "../../form";
 import { t, tMaybe, useLang, type MsgKey } from "../../i18n";
 import { Icon, type IconName } from "../../icons";
@@ -8,7 +8,7 @@ import { ErrorText, isFullName, message, toast } from "../../ui";
 import { Consent } from "../Consent";
 import LangSwitch from "../LangSwitch";
 import PhoneField from "../PhoneField";
-import { FileDrop } from "./kit";
+import { FileDrop, WantedFields } from "./kit";
 import { BrandLogo } from "../../brand";
 
 /** Older companies typed the field and city by hand: match them to the lists where possible. */
@@ -50,6 +50,9 @@ function readDraft(id: number): Draft | null {
  * from students. A new company is created on the last step (and goes to an admin); a company still waiting
  * or sent back edits the same steps. The unfinished form is kept on this device.
  */
+/** The server's pattern for the company's HR e-mail (schemas.CompanyIn). */
+export const HR_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
 export default function CompanySignup({ me, onSaved, onBack, onLogout }: {
   me: Me; onSaved: (m: Me) => void; onBack?: () => void; onLogout?: () => void;
 }) {
@@ -57,7 +60,6 @@ export default function CompanySignup({ me, onSaved, onBack, onLogout }: {
   const c = me.company;
   const isNew = !c;
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [tracks, setTracks] = useState<Track[]>([]);
   // a new sign-up continues from the draft kept on this device (read once, before the first render)
   const [draft] = useState(() => (isNew ? readDraft(me.id) : null));
   const [step, setStep] = useState<number>(draft?.step ?? 0);
@@ -66,7 +68,8 @@ export default function CompanySignup({ me, onSaved, onBack, onLogout }: {
     name: c?.name ?? "", legal_form: c?.legal_form ?? "", ownership: c?.ownership ?? "", size: c?.size ?? "",
     industry: c?.industry ?? "", city: c?.city ?? "", stir: c?.stir ?? "", description: c?.description ?? "",
     website: c?.website ?? "", telegram: c?.telegram ?? "", email: c?.email ?? "", address: c?.address ?? "",
-    cooperation: c?.cooperation ?? [] as string[], wanted_track_ids: c?.wanted_track_ids ?? [] as number[],
+    cooperation: c?.cooperation ?? [] as string[], wanted_fields: c?.wanted_fields ?? [] as string[],
+    wanted_other: c?.wanted_other ?? "",
     show_as_partner: c?.show_as_partner ?? false,
     ...(draft?.f ?? {}),
   });
@@ -84,7 +87,6 @@ export default function CompanySignup({ me, onSaved, onBack, onLogout }: {
       setCatalog(cat);
       setF((cur) => ({ ...cur, industry: guessIndustry(cur.industry, cat), city: guessRegion(cur.city, cat) }));
     }, (e) => setError(message(e)));
-    api.tracks().then(setTracks, () => {});
     if (c) {
       api.employer.documents().then((docs) => {
         setFiles({
@@ -129,9 +131,14 @@ export default function CompanySignup({ me, onSaved, onBack, onLogout }: {
       ["e-stir", /^\d{9}$/.test(f.stir.trim()), t("p.signup.req.stir")],
       ["e-about", f.description.trim().length >= aboutMin, t("co.su.req.about", { n: aboutMin })],
     ];
-    if (n === 2) return [["e-doc", Boolean(files.registration) || (!docsReady && Boolean(c?.registration_doc_id)), t("co.su.req.doc")]];
+    if (n === 2) return [
+      ["e-doc", Boolean(files.registration) || (!docsReady && Boolean(c?.registration_doc_id)), t("co.su.req.doc")],
+      // the HR e-mail is optional, but a wrong one used to reach the server and come back as "email: format"
+      ["e-email", !f.email.trim() || HR_EMAIL.test(f.email.trim()), t("s.web.email_error")],
+    ];
     return [
       ["e-coop", f.cooperation.length > 0, t("co.su.req.coop")],
+      ["e-wanted-other", !(f.wanted_fields ?? []).includes("other") || (f.wanted_other ?? "").trim().length >= 2, t("co.su.req.other")],
       ["e-consent", consent, t("p.signup.req.consent")],
     ];
   };
@@ -155,7 +162,7 @@ export default function CompanySignup({ me, onSaved, onBack, onLogout }: {
       name: f.name.trim(), legal_form: f.legal_form, ownership: f.ownership, industry: f.industry, size: f.size, city: f.city,
       stir: f.stir.trim(), description: f.description.trim(), website: f.website.trim(), telegram: f.telegram.trim(),
       address: f.address.trim(), email: f.email.trim(), contact_role: f.contact_role, cooperation: f.cooperation,
-      wanted_track_ids: f.wanted_track_ids, show_as_partner: f.show_as_partner,
+      wanted_fields: f.wanted_fields ?? [], wanted_other: (f.wanted_other ?? "").trim(), show_as_partner: f.show_as_partner,
       // a file is sent when its current state is known (loaded, or picked here); otherwise the saved one stays
       ...(docsReady || files.registration ? { registration_doc_id: files.registration?.id ?? null } : {}),
       ...(docsReady || files.authority || f.contact_role !== "representative"
@@ -346,7 +353,9 @@ export default function CompanySignup({ me, onSaved, onBack, onLogout }: {
               <div className="co-form-grid">
                 <Field id="e-site" label={t("p.signup.site")}><input id="e-site" value={f.website} inputMode="url" placeholder="kompaniya.uz" onChange={set("website", "e-site")} /></Field>
                 <Field id="e-tg" label={t("p.signup.telegram")}><input id="e-tg" value={f.telegram} maxLength={128} placeholder="@kompaniya" onChange={set("telegram", "e-tg")} /></Field>
-                <Field id="e-email" label={t("co.su.hr_email")}><input id="e-email" value={f.email} inputMode="email" maxLength={120} placeholder="hr@kompaniya.uz" onChange={set("email", "e-email")} /></Field>
+                <Field id="e-email" label={t("co.su.hr_email")} error={errors["e-email"] && t("s.web.email_error")}>
+                  <input id="e-email" className={cls("e-email")} value={f.email} inputMode="email" maxLength={120} placeholder="hr@kompaniya.uz" onChange={set("email", "e-email")} />
+                </Field>
                 <Field id="e-addr" label={t("p.signup.address")}><input id="e-addr" value={f.address} maxLength={200} onChange={set("address", "e-addr")} /></Field>
               </div>
             </>
@@ -366,15 +375,8 @@ export default function CompanySignup({ me, onSaved, onBack, onLogout }: {
                 </div>
                 {errors["e-coop"] && <div className="field-error">{t("co.su.coop_err")}</div>}
               </div>
-              <div className="co-block">
-                <label style={{ marginTop: 0 }}>{t("co.su.tracks")}</label>
-                <div className="chips">
-                  {tracks.map((tr) => (
-                    <button key={tr.id} type="button" className={`chip ${f.wanted_track_ids.includes(tr.id) ? "on" : ""}`}
-                            onClick={() => setF({ ...f, wanted_track_ids: toggle(f.wanted_track_ids, tr.id) })}>{tr.title.split(":")[0]}</button>
-                  ))}
-                </div>
-              </div>
+              <WantedFields catalog={catalog} fields={f.wanted_fields ?? []} other={f.wanted_other ?? ""} invalid={Boolean(errors["e-wanted-other"])}
+                            onChange={(wanted_fields, wanted_other) => { setF((cur) => ({ ...cur, wanted_fields, wanted_other })); clear("e-wanted-other"); }} />
               <div className="co-consents">
                 {(isNew || !me.consent_current) && (
                   <Consent employer value={consent} id="e-consent" invalid={Boolean(errors["e-consent"])} onChange={(v) => { setConsent(v); clear("e-consent"); }} />

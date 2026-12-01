@@ -295,7 +295,8 @@ class CompanyOut(ORM):
     ownership: str = ""
     contact_role: str = ""
     cooperation: list[str] = []
-    wanted_track_ids: list[int] = []
+    wanted_fields: list[str] = []
+    wanted_other: str = ""
     show_as_partner: bool = False
     registration_doc_id: int | None = None
     authority_doc_id: int | None = None
@@ -343,11 +344,22 @@ class CompanyIn(BaseModel):
     ownership: Annotated[str, _optional_one_of(OWNERSHIP, "Kompaniya turini")] = ""
     contact_role: Annotated[str, _optional_one_of(CONTACT_ROLES, "Kompaniyadagi rolingizni")] = ""
     cooperation: Annotated[list[str], Field(max_length=len(COOPERATION)), _all_in(COOPERATION, "Hamkorlik turini")] = []
-    wanted_track_ids: Annotated[list[int], Field(max_length=20)] = []
+    # which students it wants (optional): job functions as students pick them, and its own words for "other"
+    wanted_fields: Annotated[list[str], Field(max_length=len(JOB_FIELDS)), _all_in(JOB_FIELDS, "Yo'nalishni")] = []
+    wanted_other: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] = ""
     show_as_partner: bool = False
     registration_doc_id: int | None = None
     authority_doc_id: int | None = None
     logo_file_id: int | None = None
+
+    @model_validator(mode="after")
+    def _other_words(self):
+        # own words belong to "other": typed text picks it, and dropping "other" drops the text
+        if self.wanted_other and "other" not in self.wanted_fields:
+            self.wanted_fields = [*self.wanted_fields, "other"]
+        if "wanted_fields" in self.model_fields_set and "other" not in self.wanted_fields:
+            self.wanted_other = ""
+        return self
 
 
 class EmployerSignupIn(CompanyIn):

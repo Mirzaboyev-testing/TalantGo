@@ -107,6 +107,10 @@ class Company(Base):
     ownership: Mapped[str] = mapped_column(String(16), default="", server_default="")         # catalog.OWNERSHIP
     contact_role: Mapped[str] = mapped_column(String(16), default="", server_default="")      # catalog.CONTACT_ROLES
     cooperation: Mapped[list[str]] = mapped_column(ARRAY(String(16)), default=list, server_default="{}")
+    # which students it wants: the job functions students and jobs use (catalog.JOB_FIELDS), and its own words
+    # when "other" is picked (2026-11-30; before that a list of the platform's tracks, kept for old rows)
+    wanted_fields: Mapped[list[str]] = mapped_column(ARRAY(String(24)), default=list, server_default="{}")
+    wanted_other: Mapped[str] = mapped_column(String(120), default="", server_default="")
     wanted_track_ids: Mapped[list[int]] = mapped_column(ARRAY(Integer), default=list, server_default="{}")
     show_as_partner: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # files kept like submission files (random name on disk, signed links): the registration certificate or

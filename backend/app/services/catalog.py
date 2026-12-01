@@ -31,7 +31,7 @@ JOB_FIELDS: dict[str, str] = {
     "content": "Kontent, jurnalistika va media",
     "sales": "Sotuv",
     "support": "Mijozlarga xizmat ko'rsatish",
-    "finance": "Moliya va buxgalteriya",
+    "finance": "Moliya, bank va buxgalteriya",
     "economics": "Iqtisodiy tahlil va tadqiqot",
     "management": "Menejment va loyiha boshqaruvi",
     "hr": "HR va kadrlar",

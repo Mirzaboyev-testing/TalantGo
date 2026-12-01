@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, loadCatalog, type Catalog, type Me, type SubmittedFile, type Track } from "../../api";
+import { api, loadCatalog, type Catalog, type Me, type SubmittedFile } from "../../api";
 import { Field, Req, useRequired, type Check } from "../../form";
 import { t, useLang, type MsgKey } from "../../i18n";
 import { Icon, type IconName } from "../../icons";
@@ -10,8 +10,8 @@ import ChangePassword from "../ChangePassword";
 import LoginMethods from "../LoginMethods";
 import NotificationSettings from "../NotificationSettings";
 import PhoneField from "../PhoneField";
-import { coopLabel, industryLabel, legalLabel, ownershipLabel, sizeLabel } from "./CompanySignup";
-import { CompanyMark, FileDrop, PageHead, Tabs } from "./kit";
+import { coopLabel, HR_EMAIL, industryLabel, legalLabel, ownershipLabel, sizeLabel } from "./CompanySignup";
+import { CompanyMark, FileDrop, PageHead, Tabs, WantedFields } from "./kit";
 
 type Section = "company" | "person" | "goals" | "docs" | "login";
 const SECTIONS: { key: Section; icon: IconName }[] = [
@@ -31,7 +31,6 @@ export default function CompanyProfile({ me, onChanged }: { me: Me; onChanged: (
   const [section, setSection] = useState<Section>("company");
   const [password, setPassword] = useState(false);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [tracks, setTracks] = useState<Track[]>([]);
   const [files, setFiles] = useState<Files>({ registration: null, authority: null, logo: null });
   // until the saved documents arrive, a save must not send empty ids (that would remove the files)
   const [docsReady, setDocsReady] = useState(false);
@@ -39,7 +38,7 @@ export default function CompanyProfile({ me, onChanged }: { me: Me; onChanged: (
     full_name: me.full_name, job_title: me.job_title, contact_role: c.contact_role,
     name: c.name, legal_form: c.legal_form, ownership: c.ownership, size: c.size, industry: c.industry, city: c.city,
     stir: c.stir ?? "", description: c.description, website: c.website, telegram: c.telegram, email: c.email, address: c.address,
-    cooperation: c.cooperation, wanted_track_ids: c.wanted_track_ids, show_as_partner: c.show_as_partner,
+    cooperation: c.cooperation, wanted_fields: c.wanted_fields ?? [], wanted_other: c.wanted_other ?? "", show_as_partner: c.show_as_partner,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -47,7 +46,6 @@ export default function CompanyProfile({ me, onChanged }: { me: Me; onChanged: (
 
   useEffect(() => {
     loadCatalog().then(setCatalog, (e) => setError(message(e)));
-    api.tracks().then(setTracks, () => {});
     api.employer.documents().then((docs) => {
       setFiles({
         registration: docs.find((d) => d.kind === "registration") ?? null,
@@ -73,10 +71,12 @@ export default function CompanyProfile({ me, onChanged }: { me: Me; onChanged: (
       ["e-company", f.name.trim().length >= 2, t("p.signup.req.company")],
       ["e-stir", /^\d{9}$/.test(f.stir.trim()), t("p.signup.req.stir")],
       ["e-about", f.description.trim().length >= 20, t("p.signup.req.about")],
+      ["e-email", !f.email.trim() || HR_EMAIL.test(f.email.trim()), t("s.web.email_error")],
+      ["e-wanted-other", !f.wanted_fields.includes("other") || f.wanted_other.trim().length >= 2, t("co.su.req.other")],
     ];
     if (!check(checks)) {
       const first = checks.find((x) => !x[1])![0];
-      setSection(["e-name", "e-title"].includes(first) ? "person" : "company");
+      setSection(["e-name", "e-title"].includes(first) ? "person" : first === "e-wanted-other" ? "goals" : "company");
       return;
     }
     const identityChanged = f.name.trim() !== c.name || Boolean(c.stir && f.stir.trim() !== c.stir);
@@ -88,7 +88,7 @@ export default function CompanyProfile({ me, onChanged }: { me: Me; onChanged: (
         name: f.name.trim(), legal_form: f.legal_form, ownership: f.ownership, industry: f.industry, size: f.size, city: f.city,
         stir: f.stir.trim(), description: f.description.trim(), website: f.website.trim(), telegram: f.telegram.trim(),
         email: f.email.trim(), address: f.address.trim(), contact_role: f.contact_role, cooperation: f.cooperation,
-        wanted_track_ids: f.wanted_track_ids, show_as_partner: f.show_as_partner,
+        wanted_fields: f.wanted_fields, wanted_other: f.wanted_other.trim(), show_as_partner: f.show_as_partner,
         ...fileIds(fl, docsReady ? ["registration", "authority", "logo"] : Object.keys(changedFiles) as (keyof Files)[]),
       });
       onChanged(await api.me());
@@ -110,7 +110,7 @@ export default function CompanyProfile({ me, onChanged }: { me: Me; onChanged: (
   const legalKeys = Object.keys(catalog?.legal_forms ?? {});
   if (f.legal_form && !legalKeys.includes(f.legal_form)) legalKeys.push(f.legal_form);
   const filled = [c.logo_url, c.description.length >= 120, c.website, c.telegram || c.email, c.address, c.cooperation.length,
-                  c.wanted_track_ids.length, c.registration_doc_id].filter(Boolean).length;
+                  (c.wanted_fields ?? []).length, c.registration_doc_id].filter(Boolean).length;
   const percent = Math.round((100 * filled) / 8);
   const saveBar = (
     <div className="co-save-row">
@@ -184,7 +184,9 @@ export default function CompanyProfile({ me, onChanged }: { me: Me; onChanged: (
             </Field>
             <Field id="e-site" label={t("p.signup.site")}><input id="e-site" value={f.website} inputMode="url" placeholder="kompaniya.uz" onChange={set("website")} /></Field>
             <Field id="e-tg" label={t("p.signup.telegram")}><input id="e-tg" value={f.telegram} maxLength={128} placeholder="@kompaniya" onChange={set("telegram")} /></Field>
-            <Field id="e-email" label={t("co.su.hr_email")}><input id="e-email" value={f.email} inputMode="email" maxLength={120} onChange={set("email")} /></Field>
+            <Field id="e-email" label={t("co.su.hr_email")} error={errors["e-email"] && t("s.web.email_error")}>
+              <input id="e-email" className={cls("e-email")} value={f.email} inputMode="email" maxLength={120} onChange={set("email", "e-email")} />
+            </Field>
           </div>
           <Field id="e-addr" label={t("p.signup.address")}><input id="e-addr" value={f.address} maxLength={200} onChange={set("address")} /></Field>
           <Field id="e-about" label={t("p.signup.about")} required error={errors["e-about"] && t("p.common.min20")}
@@ -242,13 +244,8 @@ export default function CompanyProfile({ me, onChanged }: { me: Me; onChanged: (
               </button>
             ))}
           </div>
-          <label>{t("co.su.tracks")}</label>
-          <div className="chips">
-            {tracks.map((tr) => (
-              <button key={tr.id} type="button" className={`chip ${f.wanted_track_ids.includes(tr.id) ? "on" : ""}`}
-                      onClick={() => setF({ ...f, wanted_track_ids: toggle(f.wanted_track_ids, tr.id) })}>{tr.title.split(":")[0]}</button>
-            ))}
-          </div>
+          <WantedFields catalog={catalog} fields={f.wanted_fields} other={f.wanted_other} invalid={Boolean(errors["e-wanted-other"])}
+                        onChange={(wanted_fields, wanted_other) => { setF((cur) => ({ ...cur, wanted_fields, wanted_other })); clear("e-wanted-other"); }} />
           <label className="radio-line co-check" style={{ marginTop: 16 }}>
             <input type="checkbox" checked={f.show_as_partner} onChange={(e) => setF({ ...f, show_as_partner: e.target.checked })} />
             <span>{t("co.su.partner_list")}</span>

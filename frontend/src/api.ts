@@ -57,7 +57,7 @@ export interface Company {
   id: number; name: string; stir: string | null; industry: string; website: string; city: string;
   description: string; status: "pending" | "approved" | "rejected"; review_note: string; created_at: string;
   legal_form: string; size: string; telegram: string; address: string; email: string;
-  ownership: string; contact_role: string; cooperation: string[]; wanted_track_ids: number[]; show_as_partner: boolean;
+  ownership: string; contact_role: string; cooperation: string[]; wanted_fields: string[]; wanted_other: string; show_as_partner: boolean;
   registration_doc_id: number | null; authority_doc_id: number | null; logo_file_id: number | null;
   submitted_at: string | null; reviewed_at: string | null; logo_url: string | null;
 }

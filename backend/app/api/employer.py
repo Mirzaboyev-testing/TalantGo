@@ -575,7 +575,7 @@ def company_profile_check(company: Company) -> dict:
     checks = {"logo": bool(company.logo_file_id), "about": len(company.description.strip()) >= 120,
               "website": bool(company.website), "contacts": bool(company.telegram or company.email),
               "address": bool(company.address), "cooperation": bool(company.cooperation),
-              "tracks": bool(company.wanted_track_ids), "document": bool(company.registration_doc_id)}
+              "tracks": bool(company.wanted_fields), "document": bool(company.registration_doc_id)}
     return {"percent": round(100 * sum(checks.values()) / len(checks)), "missing": [k for k, ok in checks.items() if not ok]}
 
 
