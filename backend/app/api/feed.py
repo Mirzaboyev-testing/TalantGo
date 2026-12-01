@@ -15,8 +15,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import aliased
 
 from ..core import ratelimit
-from ..models import Post, PostComment, PostReaction, PostReport, User
-from ..services import admin_inbox, inbox
+from ..models import Follow, Post, PostComment, PostReaction, PostReport, User
+from ..services import admin_inbox, inbox, social
 from ..services import feed as fd
 from ..services import portfolio as pf
 from .deps import AdminActor, CurrentUser, Session, audit
@@ -91,7 +91,7 @@ async def _page(session: Session, query, viewer_id: int, before: int | None, lim
 
 @router.get("/feed")
 async def feed(viewer: Reader, session: Session,
-               scope: Literal["all", "students", "university", "fields"] = Query(default="all"),
+               scope: Literal["all", "students", "university", "fields", "following"] = Query(default="all"),
                before: int | None = Query(default=None, ge=1), limit: int = Query(default=20, ge=1, le=50)) -> dict:
     query = fd.visible_posts(viewer)
     if scope == "students":
@@ -105,6 +105,8 @@ async def feed(viewer: Reader, session: Session,
         if not fields:
             return {"items": [], "next": None}
         query = query.where(Post.author_kind == "student", User.job_fields.overlap(fields))
+    elif scope == "following":                 # people I follow (docs/16-hamjamiyat.md)
+        query = query.where(Post.author_id.in_(select(Follow.followee_id).where(Follow.follower_id == viewer.user.id)))
     return await _page(session, query, viewer.user.id, before, limit)
 
 
@@ -187,6 +189,8 @@ async def create_post(body: PostIn, viewer: Reader, session: Session) -> dict:
                 university_id=viewer.university_id, kind=body.kind, text=text, media_ids=media, visibility=body.visibility)
     session.add(post)
     await session.commit()
+    await session.refresh(post)
+    await social.notify_followers(session, post, user)
     await session.refresh(post)
     return await fd.post_out(session, post, user.id)
 

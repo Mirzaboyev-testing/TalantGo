@@ -29,7 +29,8 @@ CHUNK = 5000                                   # the driver limits the size of o
 # what a person may switch off for the bot (the bell keeps everything); kinds not listed always go
 CATEGORIES = ("chat", "opportunities", "news", "reminders")
 CATEGORY = {
-    "chat_message": "chat", "group_message": "chat",
+    "chat_message": "chat", "group_message": "chat", "dm_message": "chat", "dm_request": "chat",
+    "follow_new": "news", "follow_post": "news",
     "company_task_new": "opportunities", "challenge_new": "opportunities", "test_new": "opportunities",
     "task_new": "opportunities", "job_recommended": "opportunities", "company_event": "opportunities",
     "university_event": "opportunities", "university_announcement": "opportunities",

@@ -1381,3 +1381,59 @@ class StageSubmission(Base):
     comment: Mapped[str] = mapped_column(Text, default="", server_default="")
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     members: Mapped[list[int]] = mapped_column(ARRAY(Integer), default=list, server_default="{}")
+
+
+# --------------------------------------------------------------------------- community: follows, blocks, student messages
+# docs/16-hamjamiyat.md (2026-12-01): students follow students (one-way, no approval), block each other and write to
+# each other inside the platform, whatever their Telegram settings.
+
+class Follow(Base):
+    __tablename__ = "follows"
+    __table_args__ = (UniqueConstraint("follower_id", "followee_id"),
+                      CheckConstraint("follower_id <> followee_id", name="follow_not_self"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    follower_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    followee_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class UserBlock(Base):
+    """A blocks B: no follows either way, no messages either way, and B's thread is hidden from A."""
+    __tablename__ = "user_blocks"
+    __table_args__ = (UniqueConstraint("blocker_id", "blocked_id"),
+                      CheckConstraint("blocker_id <> blocked_id", name="user_block_not_self"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    blocker_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    blocked_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class DmThread(Base):
+    """A conversation between two students (user_a_id < user_b_id). It is a request in the other person's inbox until
+    they accept it or answer, unless they follow the one who started it; a declined request takes no more messages."""
+    __tablename__ = "dm_threads"
+    __table_args__ = (UniqueConstraint("user_a_id", "user_b_id"),
+                      CheckConstraint("user_a_id < user_b_id", name="dm_thread_ordered"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_a_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    user_b_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    started_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    accepted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    declined: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    a_unread: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    b_unread: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class DmMessage(Base):
+    __tablename__ = "dm_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    thread_id: Mapped[int] = mapped_column(ForeignKey("dm_threads.id", ondelete="CASCADE"), index=True)
+    sender_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
