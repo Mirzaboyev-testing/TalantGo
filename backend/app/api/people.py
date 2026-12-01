@@ -221,7 +221,7 @@ async def leaderboard(user: CurrentUser, session: Session,
     for position, u in enumerate(users, start=1):
         if u.points != previous:          # equal points share a rank
             rank, previous = position, u.points
-        rows.append(LeaderRow(rank=rank, id=u.id, full_name=u.full_name, group_name=u.group_name,
+        rows.append(LeaderRow(rank=rank, id=u.id, full_name=u.full_name, photo_url=u.photo_url, group_name=u.group_name,
                               university=u.university_ref.short_name if u.university_ref else None, course=u.course,
                               track_icon=u.track.icon if u.track else "", points=u.points, is_me=u.id == user.id))
     return LeaderboardOut(rows=rows, my_rank=(await session.scalar(rank_query)) + 1)

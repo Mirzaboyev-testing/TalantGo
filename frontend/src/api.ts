@@ -198,8 +198,8 @@ export interface StudentDashboard {
 export interface EmployerDashboard {
   days: number; jobs: Record<"approved" | "pending" | "rejected" | "closed", number>;
   pipeline: Record<string, number>; applications_total: number; received: number; hired: number;
-  interviews: { application_id: number; student: string; job: string; at: string | null; place: string }[];
-  recent: { application_id: number; student: string; job: string; status: string; created_at: string }[];
+  interviews: { application_id: number; student: string; photo_url?: string | null; job: string; at: string | null; place: string }[];
+  recent: { application_id: number; student: string; photo_url?: string | null; job: string; status: string; created_at: string }[];
   previous: { received: number; hired: number }; trend: { date: string; applications: number }[]; trend_step: number;
   views: number; top_jobs: { id: number; title: string; status: string; kind: JobKind; views: number; applications: number; hired: number }[];
   universities: { name: string; applications: number }[]; profile: { percent: number; missing: string[] };
@@ -221,7 +221,7 @@ export interface UniversityOutcome {
 export interface PartnershipRow {
   id: number; company_id: number; company: string; industry: string; university_id: number; university: string;
   university_short: string; status: "pending" | "accepted" | "rejected"; initiated_by: "company" | "university";
-  message: string; created_at: string; decided_at: string | null;
+  message: string; created_at: string; decided_at: string | null; company_logo?: string | null; university_logo?: string | null;
 }
 export interface UniversityProfile {
   id: number; name: string; short_name: string; city: string; region: string; description: string; website: string;
@@ -243,7 +243,7 @@ export interface NewsItem {
   /** company feed only: the company is this university's partner */
   partner?: boolean;
 }
-export interface OutcomeRequest { id: number; student: string; university: string | null; position: string; kind: OutcomeKind; started_on: string | null; created_at: string }
+export interface OutcomeRequest { id: number; student: string; photo_url?: string | null; university: string | null; position: string; kind: OutcomeKind; started_on: string | null; created_at: string }
 export interface MyOutcome { id: number; company: string; company_id: number | null; position: string; kind: OutcomeKind; started_on: string | null; source: string; confirmed: boolean; confirmed_by: string;
   ended_on?: string | null; description?: string; trust?: Trust }
 /** Student panel v2: who stands behind a profile entry. */
@@ -315,7 +315,7 @@ export interface Peer {
   group_name: string; goals: string[]; points: number; streak: number; verified_tasks: number;
 }
 export interface LeaderRow {
-  rank: number; id: number; full_name: string; group_name: string; university: string | null; course: number | null;
+  rank: number; id: number; full_name: string; photo_url?: string | null; group_name: string; university: string | null; course: number | null;
   track_icon: string; points: number; is_me: boolean;
 }
 export interface Leaderboard { rows: LeaderRow[]; my_rank: number }
@@ -960,7 +960,7 @@ export interface GroupCard {
 }
 export interface GroupDetail extends GroupCard {
   invite_code: string | null;
-  member_list: { user_id: number; name: string; badge: string; role: "owner" | "member"; username: string | null }[];
+  member_list: { user_id: number; name: string; photo_url?: string | null; badge: string; role: "owner" | "member"; username: string | null }[];
 }
 export interface ChatMessage {
   id: number; text: string | null; deleted: boolean; created_at: string; mine: boolean; user_id: number | null;

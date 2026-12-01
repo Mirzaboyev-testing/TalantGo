@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { api, fileSize, type Catalog, type SubmittedFile } from "../../api";
 import { t, useLang } from "../../i18n";
 import { Icon, type IconName } from "../../icons";
-import { message } from "../../ui";
+import { initials, message, nameTone } from "../../ui";
 import { fieldLabel } from "../student/StudentSignup";
 
 export function PageHead({ title, sub, actions, eyebrow }: { title: string; sub?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
@@ -219,6 +219,12 @@ export function WantedFields({ catalog, fields, other, onChange, invalid }: {
       )}
     </div>
   );
+}
+
+/** A student in the company's lists: their photo, else initials in their own colour. */
+export function PersonMark({ name, url, small }: { name: string; url?: string | null; small?: boolean }) {
+  const cls = `co-avatar ${small ? "small" : ""}`;
+  return url ? <img className={cls} src={url} alt="" loading="lazy" /> : <span className={cls} style={nameTone(name)}>{initials(name)}</span>;
 }
 
 export function CompanyMark({ name, url, size = 44 }: { name: string; url?: string | null; size?: number }) {

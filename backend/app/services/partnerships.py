@@ -6,12 +6,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Company, Partnership, University
+from . import files, uni_news
 
 
 def out(p: Partnership) -> dict:
     return {"id": p.id, "company_id": p.company_id, "company": p.company.name, "industry": p.company.industry,
             "university_id": p.university_id, "university": p.university.name,
-            "university_short": p.university.short_name, "status": p.status, "initiated_by": p.initiated_by,
+            "university_short": p.university.short_name, "status": p.status,
+            "company_logo": files.logo_url(p.company_id, p.company.logo_file_id, p.company.status),
+            "university_logo": uni_news.university_logo_url(p.university), "initiated_by": p.initiated_by,
             "message": p.message, "created_at": p.created_at, "decided_at": p.decided_at}
 
 

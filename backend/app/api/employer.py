@@ -563,9 +563,10 @@ async def dashboard(user: ApprovedEmployer, session: Session, days: int = Query(
         "applications_total": sum(pipeline.values()),
         "received": received,
         "hired": hired,
-        "interviews": [{"application_id": a.id, "student": a.user.full_name, "job": a.job.title,
+        "interviews": [{"application_id": a.id, "student": a.user.full_name, "photo_url": a.user.photo_url, "job": a.job.title,
                         "at": a.interview_at, "place": a.interview_place} for a in upcoming],
-        "recent": [{"application_id": a.id, "student": a.user.full_name, "job": a.job.title, "status": a.status,
+        "recent": [{"application_id": a.id, "student": a.user.full_name, "photo_url": a.user.photo_url, "job": a.job.title,
+                    "status": a.status,
                     "created_at": a.created_at} for a in recent],
     }
 
@@ -742,7 +743,7 @@ async def outcome_requests(user: ApprovedEmployer, session: Session) -> list[dic
     rows = (await session.execute(select(EmploymentOutcome).where(
         EmploymentOutcome.company_id == user.company_id, EmploymentOutcome.source == "self",
         EmploymentOutcome.confirmed_by != "company").order_by(EmploymentOutcome.created_at.desc()).limit(200))).scalars().all()
-    return [{"id": o.id, "student": o.student.full_name,
+    return [{"id": o.id, "student": o.student.full_name, "photo_url": o.student.photo_url,
              "university": o.student.university_ref.short_name if o.student.university_ref else None,
              "position": o.position, "kind": o.kind, "started_on": o.started_on, "created_at": o.created_at} for o in rows]
 

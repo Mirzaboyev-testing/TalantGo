@@ -278,7 +278,7 @@ function GroupInfo({ info, onChanged, onBack, onGone }: { info: GroupDetail; onC
         <b>{t("s.groups.members_title", { n: info.members })}</b>
         {info.member_list.map((m) => (
           <div key={m.user_id} className="row" style={{ marginTop: 10 }}>
-            <Avatar name={m.name} />
+            <Avatar name={m.name} url={m.photo_url} />
             <div className="grow">{m.name}{m.role === "owner" && <span className="badge peer_verified" style={{ marginLeft: 6 }}>{t("s.groups.owner")}</span>}
               {m.badge && <div className="hint">{m.badge}</div>}</div>
             {m.username && <button className="btn small ghost" onClick={() => openLink(`https://t.me/${m.username}`)}>{t("s.common.write")}</button>}

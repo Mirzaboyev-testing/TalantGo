@@ -38,7 +38,8 @@ export function EventCard({ e, onChanged }: { e: EventItem; onChanged: () => voi
         <div className="st-event-top">
           <span className={`co-pill ${e.organiser === "company" ? "" : "warn"}`}>{eventKind(e.kind)}</span>
           <span className="st-event-org">
-            <Icon name={e.organiser === "company" ? "building" : "school"} size={14} />{e.organiser_name}
+            {e.organiser_logo ? <img className="st-event-logo" src={e.organiser_logo} alt="" loading="lazy" />
+              : <Icon name={e.organiser === "company" ? "building" : "school"} size={14} />}{e.organiser_name}
           </span>
         </div>
         <b className="st-event-title">{e.title}</b>

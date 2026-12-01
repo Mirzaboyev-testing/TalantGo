@@ -558,6 +558,7 @@ class LeaderRow(BaseModel):
     rank: int
     id: int
     full_name: str
+    photo_url: str | None = None
     group_name: str
     university: str | None = None
     course: int | None = None

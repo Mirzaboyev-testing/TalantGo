@@ -90,7 +90,7 @@ function PartnerCard({ p, foot }: { p: PartnerRow; foot?: React.ReactNode }) {
   return (
     <div className="u-card">
       <div className="u-card-top">
-        <UniLogo small name={p.company} />
+        <UniLogo small url={p.company_logo} name={p.company} />
         <div className="grow" style={{ minWidth: 0 }}>
           <a href={`/korxonalar/${p.company_id}`} onClick={(e) => { e.preventDefault(); navigate(`/korxonalar/${p.company_id}`); }}><b>{p.company}</b></a>
           <span>{[industryLabel(p.industry), p.city].filter(Boolean).join(" · ")}</span>

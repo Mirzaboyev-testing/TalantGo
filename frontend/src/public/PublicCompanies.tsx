@@ -6,14 +6,14 @@ import { Icon } from "../icons";
 import { navigate } from "../router";
 import { openLink } from "../tg";
 import { ErrorText, message } from "../ui";
-import { PublicJobCard } from "./PublicJobs";
+import { CompanyLogo, PublicJobCard } from "./PublicJobs";
 import { ReportButton } from "./PublicRanking";
 
 export function CompanyTile({ company }: { company: PublicCompany }) {
   return (
     <a className="card company-tile tap" href={`/korxonalar/${company.id}`}
        onClick={(e) => { e.preventDefault(); navigate(`/korxonalar/${company.id}`); }}>
-      <span className="avatar company-mark big">{company.name.slice(0, 1).toUpperCase()}</span>
+      <CompanyLogo name={company.name} url={company.logo_url} big />
       <b>{company.name}</b>
       <span className="hint">{industryLabel(company.industry)}</span>
       <span className="chip">{t("pub.open_jobs", { n: company.open_jobs })}</span>
@@ -73,7 +73,7 @@ export function CompanyPage({ id, me }: { id: number; me: Me | null }) {
       <button className="btn small ghost" onClick={() => navigate("/korxonalar")}><Icon name="back" size={16} />{t("company.back")}</button>
       <div className="card" style={{ marginTop: 12 }}>
         <div className="row" style={{ alignItems: "flex-start" }}>
-          <span className="avatar company-mark big">{company.name.slice(0, 1).toUpperCase()}</span>
+          <CompanyLogo name={company.name} url={company.logo_url} big />
           <div className="grow">
             <h1 style={{ margin: "0 0 4px" }}>{company.name}</h1>
             <div className="hint">{[industryLabel(company.industry), company.city].filter(Boolean).join(" · ")}</div>

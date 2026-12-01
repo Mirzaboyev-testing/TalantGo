@@ -27,7 +27,7 @@ def _organiser(e: UniversityEvent) -> dict:
                 "organiser_logo": logo_url(co.id, co.logo_file_id, co.status) if co else None}
     u = e.university
     return {"organiser": "university", "organiser_id": e.university_id, "organiser_name": u.short_name if u else "",
-            "organiser_logo": None}
+            "organiser_logo": uni_news.university_logo_url(u) if u else None}
 
 
 def _open_to(e: UniversityEvent, user: User) -> bool:

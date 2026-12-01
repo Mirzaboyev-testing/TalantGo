@@ -57,7 +57,7 @@ function StudentRanking({ me }: { me: Me }) {
         {data?.rows.map((r) => (
           <div key={r.id} className={`cm-rank-row ${r.is_me ? "me" : ""}`}>
             <Rank n={r.rank} />
-            <Avatar name={r.full_name} />
+            <Avatar name={r.full_name} url={r.photo_url} />
             <div className="grow" style={{ minWidth: 0 }}>
               <b className="ellipsis">{r.full_name}{r.is_me && <span className="cm-you">{t("cm.lb.you")}</span>}</b>
               <small className="ellipsis">{[r.university, courseText(r.course)].filter(Boolean).join(" · ")}</small>
